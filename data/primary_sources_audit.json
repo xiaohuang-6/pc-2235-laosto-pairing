@@ -1,0 +1,199 @@
+{
+  "arb_dps": 80,
+  "checked_by_calculation": [
+    {
+      "flag_reason": "catalogue_year_mismatch_2022_vs_2023",
+      "flagged": true,
+      "id": "AUD-01",
+      "location": "problem card Sources[1] vs Crossref issued date (2023-06-20)",
+      "note": "arXiv v1 was submitted 2022-10-11 (v2 2023-04-21), but journal publication date is 2023-06-20.",
+      "printed_claim": "Phys. Rev. Research 5, 023177, 2022",
+      "printed_value": 2022.0,
+      "recomputed_value": 2023.0,
+      "relative_discrepancy": 0.00049456,
+      "relative_tolerance": 0.0,
+      "source": "PC-2235 card / Crossref 10.1103/PhysRevResearch.5.023177"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-02",
+      "location": "Eq. (44), p. 12",
+      "note": "Exact sqrt(14)/9 = 0.415740; rounds cleanly to 0.42 (1.01% rounding difference).",
+      "printed_claim": "k_max * a = sqrt(xi / (2*t4)) approx 0.42 (3*xi=28 meV, t4=27 meV)",
+      "printed_value": 0.42,
+      "recomputed_value": 0.4157397096,
+      "relative_discrepancy": 0.0101435,
+      "relative_tolerance": 0.02,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": "relative_discrepancy_exceeds_tolerance",
+      "flagged": true,
+      "id": "AUD-03",
+      "location": "Table II & Eq. (39), p. 10",
+      "note": "From printed rounded Table II integers, 51/19 = 2.6842 and (51/19)^2 = 7.2050 (2.93% above 7; 2.6^2 = 6.76).",
+      "printed_claim": "Table II g_{1,A}^TO(R)=51, S1=19 meV -> Eq. (39) claims |g(R)|=2.6|g(S1)|, lambda(R)~7 lambda(S1)",
+      "printed_value": 7.0,
+      "recomputed_value": 7.20498615,
+      "relative_discrepancy": 0.0292837,
+      "relative_tolerance": 0.02,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": "relative_discrepancy_exceeds_tolerance",
+      "flagged": true,
+      "id": "AUD-04",
+      "location": "Sec. VI.B, p. 13 (visually inspected PDF PNG)",
+      "note": "At n_e=1.5e20 cm^-3, k_F a=0.6422, so sqrt(1+1.64*(k_F a)^3)=1.1977 (NOT 3.0). Reaching 3.0x at 1.5e20 requires D=30.20 meV^2; D=1.64 reaches 3.0x only at k_F a=1.696 (n_e=2.76e21 cm^-3).",
+      "printed_claim": "sqrt(omega_TO^2 + D*(k_F a)^3) with D=1.64 meV^2 gives 3x hardening at n_e=1.5e20 cm^-3 (omega_TO=1 meV)",
+      "printed_value": 3.0,
+      "recomputed_value": 1.197662942,
+      "relative_discrepancy": 0.600779,
+      "relative_tolerance": 0.05,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": "relative_discrepancy_exceeds_tolerance",
+      "flagged": true,
+      "id": "AUD-05",
+      "location": "Sec. VI.C, p. 14 (visually inspected PDF PNG)",
+      "note": "Due to exponential BCS sensitivity, lambda=0.13 yields Tc=0.01795 K (19.5x lower than 0.35 K; using hardened 1.198 meV yields 0.00717 K, 48.8x lower).",
+      "printed_claim": "lambda_max=0.13 is 'fairly close' to lambda_BCS=0.21 needed for Tc=0.35 K at hbar*omega_TO=3 meV",
+      "printed_value": 0.35,
+      "recomputed_value": 0.01795147032,
+      "relative_discrepancy": 0.94871,
+      "relative_tolerance": 0.2,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-06",
+      "location": "Sec. VI.C, p. 14",
+      "note": "Recomputed lambda = 0.211773 (0.84% above rounded 0.21).",
+      "printed_claim": "k_B Tc = 1.13 hbar*omega_TO exp(-1/lambda) with omega_TO=3 meV, Tc=0.35 K requires lambda=0.21",
+      "printed_value": 0.21,
+      "recomputed_value": 0.2117725836,
+      "relative_discrepancy": 0.00844087,
+      "relative_tolerance": 0.02,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-07",
+      "location": "Sec. V, p. 9",
+      "note": "With IUPAC masses m_Ti=47.867, m_O=15.999 u: bar_mu_S1=23.966 u, phi_S1=0.20427 (0.13%).",
+      "printed_claim": "phi_{alpha 1} = sqrt(m_u / bar_mu_{S1}) = 0.204",
+      "printed_value": 0.204,
+      "recomputed_value": 0.2042690748,
+      "relative_discrepancy": 0.00131899,
+      "relative_tolerance": 0.01,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-08",
+      "location": "Sec. V, p. 10",
+      "note": "With IUPAC masses m_Sr=87.62, m_Ti=47.867, m_O=15.999 u: bar_mu_S2=45.778 u, phi_S2=0.14780 (0.14%).",
+      "printed_claim": "phi_{alpha 2} = sqrt(m_u / bar_mu_{S2}) = 0.148",
+      "printed_value": 0.148,
+      "recomputed_value": 0.1477983896,
+      "relative_discrepancy": 0.00136223,
+      "relative_tolerance": 0.01,
+      "source": "arXiv:2210.05753v2"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-09",
+      "location": "p. 2",
+      "note": "Exact 2*pi*exp(-gamma_E) = 3.527753 (0.007% difference).",
+      "printed_claim": "weak-coupling BCS gap ratio 2*Delta_0 / (k_B Tc) = 3.528",
+      "printed_value": 3.528,
+      "recomputed_value": 3.527753978,
+      "relative_discrepancy": 6.97342e-05,
+      "relative_tolerance": 0.005,
+      "source": "arXiv:1703.04716 (PRL 120, 237002, 2018)"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-10",
+      "location": "Fig. 3 caption, p. 4",
+      "note": "Exact product 0.65 * 10 nm = 6.5 nm (7.14% below rounded '~7 nm'; Fig. 3 specifically uses 6.8 nm).",
+      "printed_claim": "effective thickness alpha * L_exp approx 7 nm for alpha=0.65, L_exp=10 nm",
+      "printed_value": 7.0,
+      "recomputed_value": 6.5,
+      "relative_discrepancy": 0.0714286,
+      "relative_tolerance": 0.08,
+      "source": "arXiv:1611.07763 (PRB 96, 094518, 2017)"
+    }
+  ],
+  "flint_version": "0.9.0",
+  "manual_reading_only": [
+    {
+      "id": "MAN-01",
+      "scope": "Card source 1; Sec. I (p. 3), Sec. III (p. 16), Sec. IV (pp. 16-18), Sec. V 'Relationship with LAO/STO' (pp. 19-20). Explicitly poses whether LAO/STO shares bulk STO's pairing mechanism or originates from the 2DEG.",
+      "source": "arXiv:1912.01509v2 (Ann. Phys. 417, 168107, 2020)"
+    },
+    {
+      "id": "MAN-02",
+      "scope": "Microscopic derivation of linear Rashba coupling to soft TO mode in incipient ferroelectrics; leading s-wave, sub-leading p-wave stronger than d-wave.",
+      "source": "arXiv:2109.13207 (Phys. Rev. B 105, 224503, 2022)"
+    },
+    {
+      "id": "MAN-03",
+      "scope": "Anisotropic s-wave superconductivity mediated by cubic-symmetry ferroelectric fluctuations with SOC.",
+      "source": "arXiv:2001.04919 (Phys. Rev. B 101, 174501, 2020)"
+    },
+    {
+      "id": "MAN-04",
+      "scope": "Two-band BCS + interband impurity scattering model explaining Tc suppression across Lifshitz transitions in both bulk STO and LAO/STO via s+- to s++ crossover; lambda_11=lambda_22=0.13, |lambda_12|=lambda_11/10, Omega_0/eps_0=5.",
+      "source": "arXiv:1803.02389v3 (Phys. Rev. Lett. 121, 127002, 2018)"
+    },
+    {
+      "id": "MAN-05",
+      "scope": "Quantum-confinement shape-resonance model connecting bulk STO and LAO/STO Tc domes with heavy-band dominance and finite square well.",
+      "source": "arXiv:1611.07763 (Phys. Rev. B 96, 094518, 2017)"
+    },
+    {
+      "id": "MAN-06",
+      "scope": "Oxide-interface topological superconductivity and unconventional singlet-triplet mixed pairing under broken inversion symmetry.",
+      "source": "arXiv:1404.4039 (Nat. Commun. 6, 6005, 2015)"
+    },
+    {
+      "id": "MAN-07",
+      "scope": "Multiorbital ferroelectric superconductivity in doped STO with SOC and polar order.",
+      "source": "arXiv:1904.11113 (Phys. Rev. B 100, 094504, 2019)"
+    },
+    {
+      "id": "MAN-08",
+      "scope": "Anisotropic Rashba coupling to polar modes in KTaO3 (comparison platform).",
+      "source": "arXiv:2211.05056 (J. Phys. Mater. 6, 014007, 2023)"
+    },
+    {
+      "id": "MAN-09",
+      "scope": "Latest LAO/STO (111) pairing-symmetry study comparing interlayer vs intralayer pairing (double-dome extended s-wave); confirms pairing mechanism remains actively investigated.",
+      "source": "arXiv:2508.05075 (Aug 2025 preprint)"
+    },
+    {
+      "id": "MAN-10",
+      "scope": "Latest DFPT spin-dependent anisotropic Rashba electron-phonon coupling in KTaO3; confirms generalization of TO Rashba pairing to oxide interfaces remains open.",
+      "source": "arXiv:2510.25655 (Phys. Rev. Research 8, 013087, 2026)"
+    },
+    {
+      "id": "MAN-11",
+      "scope": "Verified bibliographic metadata via Crossref REST API. Unrelated search hit arXiv:1704.02325 (GR Minkowski functionals) was rejected and deleted prior to extraction; unverified DOI 10.1038/nature12595 (Dror 2013 GPCR) was rejected and excluded.",
+      "source": "Crossref-verified DOIs: 10.1088/1361-6633/aa892d (Pai 2018), 10.1073/pnas.1713916115 (Swartz 2018), 10.1103/PhysRevB.96.014513 (Kuerten 2017)"
+    }
+  ],
+  "schema": "pc2235-primary-sources-audit/1",
+  "summary": {
+    "checked_by_calculation_count": 10,
+    "flagged_count": 4,
+    "manual_reading_only_count": 11
+  }
+}
