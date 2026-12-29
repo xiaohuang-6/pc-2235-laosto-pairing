@@ -73,6 +73,8 @@ def main() -> None:
     # AUD-02: 2210.05753 Eq. (44) k_max * a = sqrt(xi / (2*t4)) ~ 0.42
     # (Former AUD-01 catalogue-year flag was removed in revision 1 because the problem card
     #  lists arXiv year 2022 and explicitly notes the journal version came later; see MAN-12.)
+    # (Former AUD-03 flag was removed in revision 2 because Eq. (39) states |g_R|=2.6|g_S1|
+    #  with 2.6^2 = 6.76 rounding to 7, and rounded Table II integers 51, 19 admit [6.71, 7.75]; see MAN-13.)
     kmax_a = (xi / (arb(2) * t4)).sqrt()
     checks.append(make_calc_entry(
         "AUD-02",
@@ -83,19 +85,6 @@ def main() -> None:
         kmax_a,
         0.02,
         "Exact sqrt(14)/9 = 0.415740; rounds cleanly to 0.42 (1.01% rounding difference).",
-    ))
-
-    # AUD-03: 2210.05753 Eq. (39) vs Table II: |g_{1,A}^TO(R)|/|g_{1,A}^TO(S1)| = 2.6 -> lambda ratio ~ 7
-    lam_ratio_tab2 = (arb(51) / arb(19)) ** 2
-    checks.append(make_calc_entry(
-        "AUD-03",
-        "arXiv:2210.05753v2",
-        "Table II & Eq. (39), p. 10",
-        "Table II g_{1,A}^TO(R)=51, S1=19 meV -> Eq. (39) claims |g(R)|=2.6|g(S1)|, lambda(R)~7 lambda(S1)",
-        7.0,
-        lam_ratio_tab2,
-        0.02,
-        "From printed rounded Table II integers, 51/19 = 2.6842 and (51/19)^2 = 7.2050 (2.93% above 7; 2.6^2 = 6.76).",
     ))
 
     # AUD-04: 2210.05753 p. 13 TO hardening parametrization D = 1.64 meV^2 at n_e = 1.5e20 cm^-3
@@ -266,11 +255,16 @@ def main() -> None:
             "source": "arXiv:2210.05753 bibliographic timeline / Crossref 10.1103/PhysRevResearch.5.023177",
             "scope": "Unflagged bibliographic note: arXiv v1 submitted 2022-10-11 (v2 2023-04-21), journal version Phys. Rev. Research 5, 023177 issued 2023-06-20. Former AUD-01 flag removed in revision 1 because the problem card states 'arXiv, later Phys. Rev. Research 5, 023177, 2022'.",
         },
+        {
+            "id": "MAN-13",
+            "source": "arXiv:2210.05753v2 Table II & Eq. (39), p. 10",
+            "scope": "Unflagged rounding consistency note: Eq. (39) states |g(R)| = 2.6 |g(S1)| and lambda(R) approx 7 lambda(S1); 2.6^2 = 6.76 rounds to 7, and the rounded Table II integers 51 (+/-0.5) and 19 (+/-0.5) span [50.5/19.5, 51.5/18.5] = [2.5897, 2.7838] and squared [6.7068, 7.7495] (7.2050 lies inside). Former AUD-03 flag removed in revision 2.",
+        },
     ]
 
     n_flagged = sum(1 for c in checks if c["flagged"])
     payload = {
-        "schema": "pc2235-primary-sources-audit/2",
+        "schema": "pc2235-primary-sources-audit/3",
         "flint_version": flint.__version__,
         "arb_dps": 80,
         "summary": {

@@ -14,10 +14,10 @@ g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror "$SCRIPT_DIR/src/laosto_pair
 "$TMPDIR_BUILD/laosto_pairing" "$TMPDIR_BUILD/sim_out" >/dev/null
 
 for f in t2g_splitting_curves.csv delta_suppression_scan.csv tc_dome_bulk_vs_2deg.csv \
-         lifshitz_tc_curves.csv bkt_vs_bcs_curves.csv hc2_rashba_pauli.csv sim_summary.json; do
+         lifshitz_tc_curves.csv bkt_vs_bcs_curves.csv hc2_rashba_pauli.csv finite_k_eu_averages.csv sim_summary.json; do
     diff -u "$SCRIPT_DIR/data/$f" "$TMPDIR_BUILD/sim_out/$f"
 done
-echo "CPP17_DETERMINISTIC_REBUILD=7/7_BYTE_IDENTICAL"
+echo "CPP17_DETERMINISTIC_REBUILD=8/8_BYTE_IDENTICAL"
 
 # 2. Run strict Python verifier (refuses python3 -O / PYTHONOPTIMIZE=1)
 python3 -B "$SCRIPT_DIR/verify.py" "$@"

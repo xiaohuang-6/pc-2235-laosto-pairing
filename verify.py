@@ -6,11 +6,11 @@ Checks:
   1. manifest.json SHA-256 integrity, zero .pyc/__pycache__, zero leak hits
   2. Independent SymPy + 80-dps python-flint Arb outward-rounded interval verification
      of data/analytic_certs.json (cross-checked against 80-dps mpmath)
-  3. Independent verification of all 7 ISO C++17 output files (6 CSV tables + sim_summary.json)
+  3. Independent verification of all 8 ISO C++17 output files (7 CSV tables + sim_summary.json)
   4. data/primary_sources_audit.json schema + dynamic non-hardcoded flag recomputation
      + zero hardcoded verified/confirmed booleans
   5. trace/events.jsonl (pc-trace/1) schema + redaction/leak check
-  6. --run-tamper: 30 real adversarial math, code, audit, trace, and manifest tamper tests
+  6. --run-tamper: 32 real adversarial math, code, audit, trace, and manifest tamper tests
 """
 from __future__ import annotations
 
@@ -61,6 +61,7 @@ EXPECTED_SIM_FILES = [
     "lifshitz_tc_curves.csv",
     "bkt_vs_bcs_curves.csv",
     "hc2_rashba_pauli.csv",
+    "finite_k_eu_averages.csv",
     "sim_summary.json",
 ]
 
@@ -141,7 +142,7 @@ def check_manifest(repo: Path) -> int:
 
 
 def verify_certs(certs: dict) -> None:
-    if certs.get("schema") != "pc2235-analytic-certs/2":
+    if certs.get("schema") != "pc2235-analytic-certs/3":
         raise AssertionError("Bad analytic_certs schema")
 
     # Theorem 1 checks
@@ -185,9 +186,11 @@ def verify_certs(certs: dict) -> None:
             raise AssertionError(f"T1 w_z mismatch at Delta={d_str}")
         if not arb_contains(rec["Eu_lambda_suppression_iv"], wxy**2):
             raise AssertionError(f"T1 Eu suppression mismatch at Delta={d_str}")
-        if not arb_contains(rec["A2u_lambda_vs_max_iv"], arb(4) * wxy * wz):
-            raise AssertionError(f"T1 A2u ratio mismatch at Delta={d_str}")
-        if not arb_contains(rec["A2u_over_Eu_weight_ratio_iv"], arb(4) * wz / wxy):
+        if not arb_contains(rec["A2u_lambda_vs_bulk_Eu_iv"], arb(2) * wxy * wz):
+            raise AssertionError(f"T1 A2u vs bulk Eu ratio mismatch at Delta={d_str}")
+        if not arb_contains(rec["A2u_lambda_vs_own_max_iv"], arb(4) * wxy * wz):
+            raise AssertionError(f"T1 A2u vs own max ratio mismatch at Delta={d_str}")
+        if not arb_contains(rec["A2u_over_Eu_weight_ratio_iv"], arb(2) * wz / wxy):
             raise AssertionError(f"T1 A2u/Eu ratio mismatch at Delta={d_str}")
 
     # Theorem 2 checks
@@ -291,7 +294,7 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
         if not (data_dir / fn).is_file():
             raise AssertionError(f"Missing simulation output: {fn}")
     summary = json.loads((data_dir / "sim_summary.json").read_text(encoding="utf-8"))
-    if summary.get("schema") != "pc2235-cpp17-sim/2":
+    if summary.get("schema") != "pc2235-cpp17-sim/3":
         raise AssertionError("Bad sim_summary schema")
     if not (summary["max_rel_err_bulk_6x6_vs_eq42_small_k"] < 0.05):
         raise AssertionError("C++17 6x6 bulk Eu deviates too far from Eq. (42) at small k")
@@ -336,7 +339,7 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
     if not (summary["lifshitz_Tc_ratio_2D_spp_clean"] > 1.05):
         raise AssertionError("Clean s++ failed to show Lifshitz Tc enhancement")
 
-    # Validate row counts and finiteness / bounds of all 6 CSV tables
+    # Validate row counts and finiteness / bounds of all 7 CSV tables
     expected_counts = {
         "t2g_splitting_curves.csv": 76,
         "delta_suppression_scan.csv": 61,
@@ -344,6 +347,7 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
         "lifshitz_tc_curves.csv": 41,
         "bkt_vs_bcs_curves.csv": 51,
         "hc2_rashba_pauli.csv": 19,
+        "finite_k_eu_averages.csv": 9,
     }
     for fn, cnt in expected_counts.items():
         rows = read_csv_rows(data_dir / fn)
@@ -353,6 +357,30 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
             for k, v in r.items():
                 if not math.isfinite(v):
                     raise AssertionError(f"{fn}: non-finite value in column {k}")
+
+    # Verify tc_dome_bulk_vs_2deg.csv A2u/Eu ratio matches exact 2*w_z/w_xy (141.196160...)
+    dome_rows = read_csv_rows(data_dir / "tc_dome_bulk_vs_2deg.csv")
+    for dr in dome_rows:
+        if dr["lam_2D_dxy_Eu_dm100"] > 0:
+            ratio_d = dr["lam_2D_dxy_A2u_dm100"] / dr["lam_2D_dxy_Eu_dm100"]
+            if abs(ratio_d - a2u_eu_arb) > 1e-8:
+                raise AssertionError(f"tc_dome A2u/Eu ratio mismatch: {ratio_d} != {a2u_eu_arb}")
+
+    # Verify finite-k occupied-state E_u averages are strictly below k->0 5,126x and decrease with E_F
+    fk_rows = read_csv_rows(data_dir / "finite_k_eu_averages.csv")
+    if not (1000.0 < summary["Eu_finitek_dos_supp_inv_30meV"] < 1600.0):
+        raise AssertionError("Finite-k E_u suppression at 30 meV out of expected range")
+    if not (280.0 < summary["Eu_finitek_dos_supp_inv_60meV"] < 420.0):
+        raise AssertionError("Finite-k E_u suppression at 60 meV out of expected range")
+    if not (80.0 < summary["Eu_finitek_dos_supp_inv_90meV"] < 140.0):
+        raise AssertionError("Finite-k E_u suppression at 90 meV out of expected range")
+    for r_fk in fk_rows:
+        if not (1.0 < r_fk["dos_bulk_over_laosto_Eu"] < 5126.285):
+            raise AssertionError(f"Finite-k E_u suppression out of bounds at {r_fk['EF_minus_E0_meV']} meV")
+    # Strictly decreasing with E_F below the E_1 band crossing at E_F - E_0 = 92.24 meV (above it band anticrossing modifies v_r)
+    for a, b in zip(fk_rows, fk_rows[1:]):
+        if b["EF_minus_E0_meV"] <= 90.0 and b["dos_bulk_over_laosto_Eu"] >= a["dos_bulk_over_laosto_Eu"]:
+            raise AssertionError("Finite-k DOS-weighted E_u suppression not monotonically decreasing below E_1 crossing")
 
     # Monotonicity checks
     bkt_rows = read_csv_rows(data_dir / "bkt_vs_bcs_curves.csv")
@@ -370,7 +398,7 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
 
 
 def verify_audit(audit: dict) -> tuple[int, int]:
-    if audit.get("schema") != "pc2235-primary-sources-audit/2":
+    if audit.get("schema") != "pc2235-primary-sources-audit/3":
         raise AssertionError("Bad audit schema")
     # Forbid hardcoded verified/confirmed booleans anywhere in JSON tree
     def scan_keys(obj):
@@ -385,12 +413,12 @@ def verify_audit(audit: dict) -> tuple[int, int]:
     scan_keys(audit)
 
     checks = audit["checked_by_calculation"]
-    if len(checks) < 10:
+    if len(checks) < 9:
         raise AssertionError("Too few checked_by_calculation audit entries")
     n_flagged = 0
     for c in checks:
-        if c["id"] == "AUD-01":
-            raise AssertionError("Former AUD-01 flag must remain removed")
+        if c["id"] in ("AUD-01", "AUD-03"):
+            raise AssertionError(f"Former {c['id']} flag must remain removed")
         pv = arb(str(c["printed_value"]))
         rv = arb(str(c["recomputed_value"]))
         tol = arb(str(c["relative_tolerance"]))
@@ -431,7 +459,7 @@ def verify_trace(trace_path: Path) -> int:
 
 
 def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
-    """Execute 30 real adversarial math, code, audit, trace, and manifest tamper tests."""
+    """Execute 32 real adversarial math, code, audit, trace, and manifest tamper tests."""
     passed = 0
 
     def expect_reject(name: str, fn) -> None:
@@ -458,7 +486,7 @@ def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
     mut_cert(lambda c: c["theorem_1_t2g_orbital_inversion"]["eq42_peaks"].update({"kmax_a_continuum_iv": ["0.42", "0.43"]}), "T04_T1_kmax_wide")
     mut_cert(lambda c: c["theorem_1_t2g_orbital_inversion"]["eq42_peaks"].update({"kmax_a_lattice_iv": ["0.4157", "0.4158"]}), "T05_T1_kmax_lat_shift")
     mut_cert(lambda c: c["theorem_1_t2g_orbital_inversion"]["delta_inversion_scan"]["-100.0"].update({"w_xy_iv": ["0.02", "0.02"]}), "T06_T1_wxy_dm100")
-    mut_cert(lambda c: c["theorem_1_t2g_orbital_inversion"]["delta_inversion_scan"]["-100.0"].update({"A2u_over_Eu_weight_ratio_iv": ["141.0", "141.0"]}), "T07_T1_a2u_eu_factor2_bug")
+    mut_cert(lambda c: c["theorem_1_t2g_orbital_inversion"]["delta_inversion_scan"]["-100.0"].update({"A2u_over_Eu_weight_ratio_iv": ["282.3923208273", "282.3923208273"]}), "T07_T1_a2u_eu_factor2_bug")
     mut_cert(lambda c: c["theorem_1_t2g_orbital_inversion"]["delta_inversion_scan"]["-100.0"].update({"Eu_lambda_suppression_iv": ["0.0002", "0.0001"]}), "T08_T1_reversed_interval")
     mut_cert(lambda c: c["theorem_2_confinement_and_2210_audit"]["reduced_masses_and_phi"].update({"phi_S1_iv": ["0.204", "0.204"]}), "T09_T2_phi_S1_inward")
     mut_cert(lambda c: c["theorem_2_confinement_and_2210_audit"]["to_hardening_audit"].update({"hardening_ratio_D1p64_at_1p5e20_iv": ["3.0", "3.0"]}), "T10_T2_hardening_3x_false")
@@ -537,6 +565,17 @@ def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
         expect_reject("T28_manifest_extra_file", lambda: check_manifest(tp))
         p_extra.unlink()
 
+        # T32: Mutate tc_dome_bulk_vs_2deg.csv lam_2D_dxy_A2u_dm100 by factor 2 (old 4*wxy*wz bug)
+        p_dome = tp / "data" / "tc_dome_bulk_vs_2deg.csv"
+        orig_dome = p_dome.read_text(encoding="utf-8")
+        dlines = orig_dome.splitlines()
+        dcols = dlines[1].split(",")
+        dcols[10] = f"{float(dcols[10]) * 2.0:.12e}"
+        dlines[1] = ",".join(dcols)
+        p_dome.write_text("\n".join(dlines) + "\n", encoding="utf-8")
+        expect_reject("T32_tc_dome_A2u_factor2_bug", lambda: verify_sim_outputs(tp / "data", certs))
+        p_dome.write_text(orig_dome, encoding="utf-8")
+
     # T29: Resurrect withdrawn Theorem 5
     mut_cert(lambda c: c.update({"theorem_5_fisher_discriminability": {}}), "T29_resurrect_withdrawn_T5")
     # T30: Resurrect removed AUD-01 flag
@@ -544,8 +583,13 @@ def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
         "id": "AUD-01", "printed_value": 2022.0, "recomputed_value": 2023.0,
         "relative_tolerance": 0.0, "flagged": True, "flag_reason": "removed",
     }), "T30_resurrect_AUD01_flag")
+    # T31: Resurrect removed AUD-03 flag
+    mut_audit(lambda a: a["checked_by_calculation"].append({
+        "id": "AUD-03", "printed_value": 7.0, "recomputed_value": 7.20498615,
+        "relative_tolerance": 0.02, "flagged": True, "flag_reason": "removed",
+    }), "T31_resurrect_AUD03_flag")
 
-    assert passed == 30, f"Expected 30 tamper tests, got {passed}"
+    assert passed == 32, f"Expected 32 tamper tests, got {passed}"
     return passed
 
 
@@ -569,14 +613,15 @@ def main() -> None:
     tamper_msg = "SKIPPED"
     if run_tamper:
         nt = run_tamper_suite(repo, certs, audit)
-        tamper_msg = f"{nt}/30_REJECTED"
+        tamper_msg = f"{nt}/32_REJECTED"
 
     print(f"MANIFEST_FILES_VERIFIED={n_manifest}")
     print(f"PYC_COUNT={pyc_count}")
     print(f"LEAK_HITS={len(leaks)}")
     print(f"ANALYTIC_CERTS=PASS (flint={flint.__version__}, arb_dps=80, mpmath={mp.__version__}, sympy={sp.__version__})")
-    print(f"CPP17_CROSSCHECK=PASS (Eu_dm100={sim_summary['Eu_lambda_suppression_at_dm100meV']:.6e}, "
-          f"A2u_over_Eu={sim_summary['A2u_over_Eu_ratio_at_dm100meV']:.4f}, "
+    print(f"CPP17_CROSSCHECK=PASS (Eu_dm100_k0={sim_summary['Eu_lambda_suppression_at_dm100meV']:.6e}, "
+          f"A2u_over_Eu_k0={sim_summary['A2u_over_Eu_ratio_at_dm100meV']:.4f}, "
+          f"Eu_dos_30meV={sim_summary['Eu_finitek_dos_supp_inv_30meV']:.1f}x, "
           f"BKT_1kOhm={sim_summary['BKT_TBKT_over_Tc_at_1kOhm']:.6f}, "
           f"Hc2_q0_r50={sim_summary['Hc2_q0_over_HP_r50_at_T0p05']:.6f}, "
           f"Hc2_hel_qopt_005={sim_summary['Hc2_helical_qopt_over_HP_at_T0p05']:.6f})")

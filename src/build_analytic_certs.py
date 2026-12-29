@@ -217,6 +217,26 @@ def build_theorem_1() -> dict:
     wz_r = w_z_exact.subs(sp.sqrt(disc), r_disc)
     rel_check = sp.simplify(m_pm_real**2 - 8 * wxy_r * wz_r)
     assert rel_check == 0
+    # Also check exact dynamic E_u matrix element on the SAME E_2 Kramers doublet and SAME bare coupling gamma:
+    # For k = (ka/sqrt(2), ka/sqrt(2), 0) along [110] and transverse n_p = (1/sqrt(2), -1/sqrt(2), 0):
+    #   pxy = sin(ky)*nx - sin(kx)*ny = ka (to linear order), so H6_eu = I_2 x (2 * gamma * H_polar(ka/sqrt(2), ka/sqrt(2), 0, 1/sqrt(2), -1/sqrt(2), 0))
+    H6_eu = sp.kronecker_product(
+        sp.eye(2),
+        2 * gamma_s * H_polar(ka_s / sp.sqrt(2), ka_s / sp.sqrt(2), 0, 1 / sp.sqrt(2), -1 / sp.sqrt(2), 0),
+    )
+    m_eu_diag = sp.simplify((v_plus.H * H6_eu * v_plus)[0] / nrm2_v)
+    m_eu_off = sp.simplify((v_plus.H * H6_eu * v_minus)[0] / nrm2_v)
+    assert m_eu_off == 0
+    m_eu_real = sp.simplify((m_eu_diag / (gamma_s * ka_s)).subs(sp.sqrt(disc), r_disc))
+    assert sp.simplify(sp.im(m_eu_real)) == 0
+    # Exact single-mode E_u matrix element: |m_Eu| / (gamma * ka) = 2 * w_xy (bulk w_xy=1 => 2)
+    assert sp.simplify(m_eu_real - 2 * wxy_r) == 0
+    # Exact single-mode A2u / Eu squared matrix-element (pairing-weight) ratio at the SAME bare coupling:
+    #   |m_A2u|^2 / |m_Eu|^2 = (8 * w_xy * w_z) / (4 * w_xy^2) = 2 * w_z / w_xy!
+    assert sp.simplify(m_pm_real**2 / m_eu_real**2 - 2 * wz_r / wxy_r) == 0
+    # Relative to bulk E_u (where w_xy = 1 and |m_Eu,bulk|^2 / (gamma*ka)^2 = 4):
+    assert sp.simplify(m_eu_real**2 / 4 - wxy_r**2) == 0
+    assert sp.simplify(m_pm_real**2 / 4 - 2 * wxy_r * wz_r) == 0
 
     # --- 80-dps Arb numerical certificates ---
     xi_a = arb(28) / arb(3)
@@ -253,16 +273,24 @@ def build_theorem_1() -> dict:
     peak_slope_a = tau_R_a * s_max_a
     peak_slope_mp = mp.mpf(115) * mp.sqrt((mp.mpf(28) / 3) / 108)
 
+    # Ensure rel_check is still enforced right before E_u check — keep delta_scan exact:
     delta_scan = {}
     for d_int in [17.7, 0.0, -25.0, -50.0, -100.0, -150.0, -250.0]:
         d_a = arb(str(d_int))
         e2_a, e3_a, wxy_a = w_xy_arb(d_a)
         wz_a = arb(1) - wxy_a
+        # All quantities below are strictly the k -> 0 Gamma-point limit (finite-k occupied states are less suppressed).
         eu_lam_ratio = wxy_a**2
-        # A2u / ISB coupling amplitude factor: 2 * sqrt(2 * w_xy * w_z) (in units of gamma * ka)
+        # Single-mode amplitude factors at identical bare coupling gamma:
+        #   |m_Eu| / (gamma * k * a)  = 2 * w_xy               (bulk w_xy = 1 => 2)
+        #   |m_A2u| / (gamma * k * a) = 2 * sqrt(2 * w_xy * w_z)
         a2u_amp = arb(2) * (arb(2) * wxy_a * wz_a).sqrt()
-        # A2u pairing ratio relative to its maximum possible value (at w_xy = w_z = 1/2, where a2u_amp = sqrt(2))
-        a2u_lam_ratio = arb(4) * wxy_a * wz_a  # in [0, 1], equals 1 when w_xy = w_z = 1/2
+        # Relative to bulk E_u (|m_Eu,bulk|^2 / (gamma*ka)^2 = 4):
+        a2u_lam_vs_bulk_eu = arb(2) * wxy_a * wz_a
+        # Relative to A2u's own maximum at w_xy = w_z = 1/2 (which is 1/2 of bulk E_u):
+        a2u_lam_vs_own_max = arb(4) * wxy_a * wz_a
+        # Exact same-bare-coupling pairing-weight ratio: |m_A2u|^2 / |m_Eu|^2 = 2 * w_z / w_xy
+        a2u_over_eu = arb(2) * wz_a / wxy_a
         wxy_m = w_xy_mp(mp.mpf(str(d_int)))
         delta_scan[str(d_int)] = {
             "E2_meV_iv": arb_bounds(e2_a),
@@ -272,8 +300,9 @@ def build_theorem_1() -> dict:
             "Eu_lambda_suppression_iv": arb_bounds(eu_lam_ratio),
             "Eu_suppression_factor_inv_iv": arb_bounds(arb(1) / eu_lam_ratio),
             "A2u_alphaR_over_gamma_a_iv": arb_bounds(a2u_amp),
-            "A2u_lambda_vs_max_iv": arb_bounds(a2u_lam_ratio),
-            "A2u_over_Eu_weight_ratio_iv": arb_bounds(arb(4) * wz_a / wxy_a),
+            "A2u_lambda_vs_bulk_Eu_iv": arb_bounds(a2u_lam_vs_bulk_eu),
+            "A2u_lambda_vs_own_max_iv": arb_bounds(a2u_lam_vs_own_max),
+            "A2u_over_Eu_weight_ratio_iv": arb_bounds(a2u_over_eu),
             "arb_mp_diff_w_xy": arb_mp_diff(wxy_a, wxy_m),
         }
 
@@ -295,7 +324,10 @@ def build_theorem_1() -> dict:
             "eq42_cont_small_q_series": str(s_small),
             "eq42_cont_large_q_series": str(s_large),
             "eq42_lattice_peak_equals_continuum_peak": True,
+            "m_Eu_over_gamma_ka_exact": "2 * w_xy",
             "alphaR_over_gamma_ka_exact": "2 * sqrt(2 * w_xy * w_z) = 4 * xi * (2*xi - E2) / (2*xi^2 + (2*xi - E2)^2)",
+            "A2u_over_Eu_weight_ratio_exact": "2 * w_z / w_xy",
+            "k0_limit_note": "The w_xy^2 Eu suppression (5,126.3x at Delta=-100 meV) is strictly the k -> 0 limit; finite-k occupied states are much less suppressed (see data/finite_k_eu_averages.csv).",
         },
         "parameters": {
             "xi_meV_iv": arb_bounds(xi_a),
@@ -729,7 +761,7 @@ def build_theorem_4() -> dict:
 
 def main() -> None:
     payload = {
-        "schema": "pc2235-analytic-certs/2",
+        "schema": "pc2235-analytic-certs/3",
         "precision": {
             "flint_version": flint.__version__,
             "arb_dps": 80,

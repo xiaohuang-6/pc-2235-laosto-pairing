@@ -17,19 +17,6 @@
     {
       "flag_reason": "relative_discrepancy_exceeds_tolerance",
       "flagged": true,
-      "id": "AUD-03",
-      "location": "Table II & Eq. (39), p. 10",
-      "note": "From printed rounded Table II integers, 51/19 = 2.6842 and (51/19)^2 = 7.2050 (2.93% above 7; 2.6^2 = 6.76).",
-      "printed_claim": "Table II g_{1,A}^TO(R)=51, S1=19 meV -> Eq. (39) claims |g(R)|=2.6|g(S1)|, lambda(R)~7 lambda(S1)",
-      "printed_value": 7.0,
-      "recomputed_value": 7.20498615,
-      "relative_discrepancy": 0.0292837,
-      "relative_tolerance": 0.02,
-      "source": "arXiv:2210.05753v2"
-    },
-    {
-      "flag_reason": "relative_discrepancy_exceeds_tolerance",
-      "flagged": true,
       "id": "AUD-04",
       "location": "Sec. VI.B, p. 13 (visually inspected PDF PNG)",
       "note": "At n_e=1.5e20 cm^-3, k_F a=0.6422, so sqrt(1+1.64*(k_F a)^3)=1.1977 (NOT 3.0). Reaching 3.0x at 1.5e20 requires D=30.20 meV^2; D=1.64 reaches 3.0x only at k_F a=1.696 (n_e=2.76e21 cm^-3).",
@@ -193,12 +180,17 @@
       "id": "MAN-12",
       "scope": "Unflagged bibliographic note: arXiv v1 submitted 2022-10-11 (v2 2023-04-21), journal version Phys. Rev. Research 5, 023177 issued 2023-06-20. Former AUD-01 flag removed in revision 1 because the problem card states 'arXiv, later Phys. Rev. Research 5, 023177, 2022'.",
       "source": "arXiv:2210.05753 bibliographic timeline / Crossref 10.1103/PhysRevResearch.5.023177"
+    },
+    {
+      "id": "MAN-13",
+      "scope": "Unflagged rounding consistency note: Eq. (39) states |g(R)| = 2.6 |g(S1)| and lambda(R) approx 7 lambda(S1); 2.6^2 = 6.76 rounds to 7, and the rounded Table II integers 51 (+/-0.5) and 19 (+/-0.5) span [50.5/19.5, 51.5/18.5] = [2.5897, 2.7838] and squared [6.7068, 7.7495] (7.2050 lies inside). Former AUD-03 flag removed in revision 2.",
+      "source": "arXiv:2210.05753v2 Table II & Eq. (39), p. 10"
     }
   ],
-  "schema": "pc2235-primary-sources-audit/2",
+  "schema": "pc2235-primary-sources-audit/3",
   "summary": {
-    "checked_by_calculation_count": 10,
-    "flagged_count": 3,
-    "manual_reading_only_count": 12
+    "checked_by_calculation_count": 9,
+    "flagged_count": 2,
+    "manual_reading_only_count": 13
   }
 }

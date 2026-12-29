@@ -18,7 +18,11 @@
 //                                    and (b) finite-momentum helical (single-q) pairing in the
 //                                    strong-Rashba, equal-DOS limit (q_tilde=h and optimized q_opt,
 //                                    plus asymptotic benchmark 1/(sqrt(2)*T/Tc)).
-//   7. sim_summary.json            : Machine-precision cross-check scalars & self-tests.
+//   7. finite_k_eu_averages.csv    : Constant-energy contour averages (Delta=-100 meV vs bulk
+//                                    +17.7 meV at the SAME momenta) at E_F - E_0 = 5..100 meV,
+//                                    quantifying how E_u suppression weakens from 5,126x (k->0)
+//                                    to ~1,309x (30 meV), ~354x (60 meV), ~102x (90 meV).
+//   8. sim_summary.json            : Machine-precision cross-check scalars & self-tests.
 //
 // Compile: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror laosto_pairing.cpp -o laosto_pairing
 
@@ -608,7 +612,7 @@ int main(int argc, char** argv) {
         std::ofstream os(outdir / "delta_suppression_scan.csv");
         os << std::setprecision(12) << std::scientific;
         os << "Delta_meV,E2_meV,E3_meV,w_xy,w_z,Eu_slope_ka0p1_meV_A,A2u_slope_ka0p1_meV_A,"
-              "Eu_lambda_ratio_vs_bulk,A2u_lambda_ratio_vs_max,twoTO_lambda_ratio\n";
+              "Eu_lambda_ratio_vs_bulk,A2u_lambda_ratio_vs_bulk_Eu,A2u_over_Eu_k0_ratio,twoTO_lambda_ratio\n";
         const double ka0 = 0.1;
         const double k110 = ka0 / std::sqrt(2.0);
         for (int i = 0; i <= 60; ++i) {
@@ -620,14 +624,19 @@ int main(int argc, char** argv) {
             const double wz = 1.0 - wxy;
             const double eu_s = lowest_band_splitting_over_2u(k110, k110, Dd, 0.0, 1.0 / std::sqrt(2.0), -1.0 / std::sqrt(2.0), 0.0);
             const double a2u_s = lowest_band_splitting_over_2u(ka0, 0.0, Dd, 0.0, 0.0, 0.0, 1.0);
+            // At identical bare coupling gamma (k -> 0 limit):
+            //   |m_Eu| / (gamma*k*a)  = 2 * w_xy               => vs bulk Eu: w_xy^2
+            //   |m_A2u| / (gamma*k*a) = 2 * sqrt(2 * w_xy * w_z) => vs bulk Eu: 2 * w_xy * w_z
+            //   |m_A2u|^2 / |m_Eu|^2  = 2 * w_z / w_xy
             const double eu_lr = wxy * wxy;
-            const double a2u_lr = 4.0 * wxy * wz;
+            const double a2u_lr = 2.0 * wxy * wz;
+            const double a2u_over_eu = 2.0 * wz / wxy;
             if (std::abs(Dd + 100.0) < 1e-9) {
                 eu_sup_m100 = eu_lr;
-                a2u_over_eu_m100 = a2u_lr / eu_lr;
+                a2u_over_eu_m100 = a2u_over_eu;
             }
             os << Dd << "," << E2 << "," << E3 << "," << wxy << "," << wz << ","
-               << eu_s << "," << a2u_s << "," << eu_lr << "," << a2u_lr << "," << 1.0 << "\n";
+               << eu_s << "," << a2u_s << "," << eu_lr << "," << a2u_lr << "," << a2u_over_eu << "," << 1.0 << "\n";
         }
     }
 
@@ -681,9 +690,9 @@ int main(int argc, char** argv) {
             tc0_max = std::max(tc0_max, tc0);
             tc1_max = std::max(tc1_max, tc1);
             tc2_max = std::max(tc2_max, tc2);
-            // 2D confined d_xy subband (constant 2D DOS scaled to bulk reference at kFa=kmax):
+            // 2D confined d_xy subband (k -> 0 weight factors vs bulk E_u at same bare coupling gamma):
             const double l_eu = l1 * wxy_100 * wxy_100;
-            const double l_a2u = l1 * 4.0 * wxy_100 * wz_100;
+            const double l_a2u = l1 * 2.0 * wxy_100 * wz_100;
             rows.push_back({kFa, n3, n2, l0, l1, l2, tc0, tc1, tc2, l_eu, l_a2u});
         }
         for (const auto& r : rows) {
@@ -822,16 +831,92 @@ int main(int argc, char** argv) {
     }
 
     // ------------------------------------------------------------------
-    // 7. sim_summary.json
+    // 7. finite_k_eu_averages.csv : Constant-energy occupied-state averages (Delta=-100 vs +17.7 meV)
+    // ------------------------------------------------------------------
+    double fk_unw_30 = 0.0, fk_unw_60 = 0.0, fk_unw_90 = 0.0;
+    double fk_dos_30 = 0.0, fk_dos_60 = 0.0, fk_dos_90 = 0.0;
+    double fk_kfa_30 = 0.0, fk_kfa_60 = 0.0, fk_kfa_90 = 0.0;
+    {
+        std::ofstream os(outdir / "finite_k_eu_averages.csv");
+        os << std::setprecision(12) << std::scientific;
+        os << "EF_minus_E0_meV,mean_kFa,min_kFa,max_kFa,unw_bulk_over_laosto_Eu,dos_bulk_over_laosto_Eu,same_k_A2u_over_Eu_laosto\n";
+        const double E0_laosto = hermitian_eigs_6x6(build_t2g_6x6(0.0, 0.0, -100.0, 0.0, 0.0, 0.0, 0.0, 0.0))[0];
+        const std::array<double, 9> dEs = {5.0, 10.0, 20.0, 30.0, 45.0, 60.0, 75.0, 90.0, 100.0};
+        const int NTH = 64;
+        for (double dE : dEs) {
+            double sum_k = 0.0, k_min = 1e9, k_max = 0.0;
+            double sum_b_unw = 0.0, sum_i_unw = 0.0, sum_a_unw = 0.0;
+            double sum_b_dos = 0.0, sum_i_dos = 0.0;
+            for (int it = 0; it < NTH; ++it) {
+                const double th = (0.25 * PI) * (it + 0.5) / NTH;
+                const double cth = std::cos(th), sth = std::sin(th);
+                double lo = 0.0, hi = 1.0;
+                for (int bs = 0; bs < 48; ++bs) {
+                    const double mid = 0.5 * (lo + hi);
+                    const double ev = hermitian_eigs_6x6(build_t2g_6x6(mid * cth, mid * sth, -100.0, 0.0, 0.0, 0.0, 0.0, 0.0))[0];
+                    if (ev - E0_laosto < dE) lo = mid;
+                    else hi = mid;
+                }
+                const double kf = 0.5 * (lo + hi);
+                const double kx = kf * cth, ky = kf * sth;
+                const double dk = 1e-4;
+                const double ep = hermitian_eigs_6x6(build_t2g_6x6((kf + dk) * cth, (kf + dk) * sth, -100.0, 0.0, 0.0, 0.0, 0.0, 0.0))[0];
+                const double em = hermitian_eigs_6x6(build_t2g_6x6((kf - dk) * cth, (kf - dk) * sth, -100.0, 0.0, 0.0, 0.0, 0.0, 0.0))[0];
+                const double vr = (ep - em) / (2.0 * dk);
+                const double wd = kf / vr;
+
+                // Sum |delta E / (2u)|^2 over both in-plane E_u polarizations (1,0,0) and (0,1,0)
+                // (equals the single transverse E_u mode squared at the same bare coupling).
+                const double bx = lowest_band_splitting_over_2u(kx, ky, 17.7, 0.0, 1.0, 0.0, 0.0);
+                const double by = lowest_band_splitting_over_2u(kx, ky, 17.7, 0.0, 0.0, 1.0, 0.0);
+                const double ix = lowest_band_splitting_over_2u(kx, ky, -100.0, 0.0, 1.0, 0.0, 0.0);
+                const double iy = lowest_band_splitting_over_2u(kx, ky, -100.0, 0.0, 0.0, 1.0, 0.0);
+                const double az = lowest_band_splitting_over_2u(kx, ky, -100.0, 0.0, 0.0, 0.0, 1.0);
+                const double sb = bx * bx + by * by;
+                const double si = ix * ix + iy * iy;
+                const double sa = az * az;
+
+                sum_k += kf;
+                k_min = std::min(k_min, kf);
+                k_max = std::max(k_max, kf);
+                sum_b_unw += sb;
+                sum_i_unw += si;
+                sum_a_unw += sa;
+                sum_b_dos += wd * sb;
+                sum_i_dos += wd * si;
+            }
+            const double k_mean = sum_k / NTH;
+            const double r_unw = sum_b_unw / sum_i_unw;
+            const double r_dos = sum_b_dos / sum_i_dos;
+            const double r_a2u = sum_a_unw / sum_i_unw;
+            if (std::abs(dE - 30.0) < 1e-9) { fk_kfa_30 = k_mean; fk_unw_30 = r_unw; fk_dos_30 = r_dos; }
+            if (std::abs(dE - 60.0) < 1e-9) { fk_kfa_60 = k_mean; fk_unw_60 = r_unw; fk_dos_60 = r_dos; }
+            if (std::abs(dE - 90.0) < 1e-9) { fk_kfa_90 = k_mean; fk_unw_90 = r_unw; fk_dos_90 = r_dos; }
+            os << dE << "," << k_mean << "," << k_min << "," << k_max << ","
+               << r_unw << "," << r_dos << "," << r_a2u << "\n";
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 8. sim_summary.json
     // ------------------------------------------------------------------
     {
         std::ofstream os(outdir / "sim_summary.json");
         os << std::setprecision(12) << std::scientific;
         os << "{\n"
-           << "  \"schema\": \"pc2235-cpp17-sim/2\",\n"
+           << "  \"schema\": \"pc2235-cpp17-sim/3\",\n"
            << "  \"max_rel_err_bulk_6x6_vs_eq42_small_k\": " << max_eq42_err << ",\n"
            << "  \"Eu_lambda_suppression_at_dm100meV\": " << eu_sup_m100 << ",\n"
            << "  \"A2u_over_Eu_ratio_at_dm100meV\": " << a2u_over_eu_m100 << ",\n"
+           << "  \"Eu_finitek_kFa_30meV\": " << fk_kfa_30 << ",\n"
+           << "  \"Eu_finitek_unw_supp_inv_30meV\": " << fk_unw_30 << ",\n"
+           << "  \"Eu_finitek_dos_supp_inv_30meV\": " << fk_dos_30 << ",\n"
+           << "  \"Eu_finitek_kFa_60meV\": " << fk_kfa_60 << ",\n"
+           << "  \"Eu_finitek_unw_supp_inv_60meV\": " << fk_unw_60 << ",\n"
+           << "  \"Eu_finitek_dos_supp_inv_60meV\": " << fk_dos_60 << ",\n"
+           << "  \"Eu_finitek_kFa_90meV\": " << fk_kfa_90 << ",\n"
+           << "  \"Eu_finitek_unw_supp_inv_90meV\": " << fk_unw_90 << ",\n"
+           << "  \"Eu_finitek_dos_supp_inv_90meV\": " << fk_dos_90 << ",\n"
            << "  \"lam_peak_unhardened\": " << lam_peak_unhard << ",\n"
            << "  \"kFa_peak_unhardened\": " << kFa_peak_unhard << ",\n"
            << "  \"lam_peak_D1p64\": " << lam_peak_d164 << ",\n"
@@ -856,6 +941,8 @@ int main(int argc, char** argv) {
     }
     std::cout << "CPP17_SIM_OK max_eq42_err=" << max_eq42_err
               << " eu_sup_m100=" << eu_sup_m100
+              << " a2u_eu_m100=" << a2u_over_eu_m100
+              << " fk_dos_30=" << fk_dos_30
               << " bkt_1k=" << bkt_ratio_1k
               << " hc2_q0_r50=" << hc2_q0_r50_t0p05
               << " hel_qopt_005=" << hel_qo_005 << "\n";
