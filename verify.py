@@ -10,7 +10,7 @@ Checks:
   4. data/primary_sources_audit.json schema + dynamic non-hardcoded flag recomputation
      + zero hardcoded verified/confirmed booleans
   5. trace/events.jsonl (pc-trace/1) schema + redaction/leak check
-  6. --run-tamper: 28 real adversarial math, code, audit, trace, and manifest tamper tests
+  6. --run-tamper: 30 real adversarial math, code, audit, trace, and manifest tamper tests
 """
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def check_manifest(repo: Path) -> int:
 
 
 def verify_certs(certs: dict) -> None:
-    if certs.get("schema") != "pc2235-analytic-certs/1":
+    if certs.get("schema") != "pc2235-analytic-certs/2":
         raise AssertionError("Bad analytic_certs schema")
 
     # Theorem 1 checks
@@ -219,8 +219,22 @@ def verify_certs(certs: dict) -> None:
     bcs_ratio = arb(2) * pi_a * (-arb.const_euler()).exp()
     if not arb_contains(t3["universal_bcs_and_pauli"]["bcs_gap_ratio_2Delta_over_kBTc_iv"], bcs_ratio):
         raise AssertionError("T3 BCS gap ratio mismatch")
-    if not arb_contains(t3["universal_bcs_and_pauli"]["clean_2d_rashba_Hc2_over_HP_iv"], arb(2).sqrt()):
-        raise AssertionError("T3 Rashba Hc2/HP mismatch")
+    if not arb_contains(t3["universal_bcs_and_pauli"]["clean_2d_rashba_q0_Hc2_over_HP_iv"], arb(2).sqrt()):
+        raise AssertionError("T3 Rashba q=0 Hc2/HP mismatch")
+    q_note = t3["universal_bcs_and_pauli"].get("q0_restriction_note", "")
+    if "q = 0" not in q_note or "finite-momentum" not in q_note:
+        raise AssertionError("T3 missing explicit q=0 restriction note")
+    hel = t3["universal_bcs_and_pauli"]["helical_strong_rashba_equal_dos_qh"]
+    for tag, t_str, min_bound in [
+        ("T_over_Tc_0p20", "0.2", 3.5),
+        ("T_over_Tc_0p10", "0.1", 7.0),
+        ("T_over_Tc_0p05", "0.05", 14.0),
+    ]:
+        rec = hel[tag]
+        if not arb_contains(rec["asymp_inv_sqrt2_t_iv"], arb(1) / (arb(2).sqrt() * arb(t_str))):
+            raise AssertionError(f"T3 helical asymptote interval mismatch at {tag}")
+        if not (rec["Hc2_over_HP_qh"] >= min_bound and rec["gap_eq_residual"] < 1e-12):
+            raise AssertionError(f"T3 helical q=h bound or residual failed at {tag}: {rec}")
     ag_crit = pi_a / (arb(2) * arb.const_euler().exp())
     if not arb_contains(t3["lifshitz_and_ag_certs"]["AG_Gamma_c_over_kBTc0_iv"], ag_crit):
         raise AssertionError("T3 AG critical scattering mismatch")
@@ -240,8 +254,12 @@ def verify_certs(certs: dict) -> None:
     if not (ag_res < arb("1e-25")):
         raise AssertionError(f"T3 AG residual too large: {ag_res}")
 
-    # Theorem 4 checks
+    # Theorem 4 checks (leading-order BMO & near-Tc quadratic relation)
     t4c = certs["theorem_4_bkt_bmo_universal_jump"]
+    if t4c.get("is_exact_for_all_R") is not False:
+        raise AssertionError("T4 must explicitly mark BMO formula as non-exact (leading-order)")
+    if "(Tc - T_BKT) * Tc / T_BKT^2" not in t4c.get("sympy_near_tc_relation", ""):
+        raise AssertionError("T4 missing explicit near-Tc (Tc - T_BKT)*Tc/T_BKT^2 relation")
     z3 = arb(3).zeta()
     bmo_hbar = arb(14) * z3 / (pi_a**4)
     if not arb_contains(t4c["BMO_coeff_per_hbar_over_e2_iv"], bmo_hbar):
@@ -254,20 +272,12 @@ def verify_certs(certs: dict) -> None:
     if not arb_contains(t4c["R_char_ohm_iv"], R_hbar / bmo_hbar):
         raise AssertionError("T4 R_char mismatch")
 
-    # Theorem 5 checks
-    t5 = certs["theorem_5_fisher_discriminability"]
-    detF_lo = mp.mpf(t5["fisher_det_iv"][0])
-    lmin_lo = mp.mpf(t5["fisher_eig_min_iv"][0])
-    lmax_lo = mp.mpf(t5["fisher_eig_max_iv"][0])
-    if not (detF_lo > 0 and lmin_lo > 0 and lmax_lo > lmin_lo):
-        raise AssertionError("T5 Fisher matrix not strictly positive definite")
-    # Check 2x2 determinant matches product of eigenvalues
-    F = t5["fisher_matrix_2x2_iv"]
-    f00, f01, f10, f11 = (mp.mpf(F[0][0][0]), mp.mpf(F[0][1][0]), mp.mpf(F[1][0][0]), mp.mpf(F[1][1][0]))
-    if abs(f01 - f10) > mp.mpf("1e-25"):
-        raise AssertionError("T5 Fisher matrix not symmetric")
-    if abs((f00 * f11 - f01 * f10) - detF_lo) > mp.mpf("1e-20") * max(mp.mpf(1), abs(detF_lo)):
-        raise AssertionError("T5 Fisher det inconsistency")
+    # Withdrawn former Theorem 5 guard (must remain withdrawn, never silently resurrected)
+    if "theorem_5_fisher_discriminability" in certs:
+        raise AssertionError("Withdrawn Theorem 5 (Fisher matrix) must not be present")
+    w5 = certs.get("withdrawn_claims", {}).get("former_theorem_5_and_claim_v", {})
+    if w5.get("status") != "WITHDRAWN":
+        raise AssertionError("Missing WITHDRAWN status record for former Theorem 5 / claim (v)")
 
 
 def read_csv_rows(path: Path) -> list[dict[str, float]]:
@@ -281,7 +291,7 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
         if not (data_dir / fn).is_file():
             raise AssertionError(f"Missing simulation output: {fn}")
     summary = json.loads((data_dir / "sim_summary.json").read_text(encoding="utf-8"))
-    if summary.get("schema") != "pc2235-cpp17-sim/1":
+    if summary.get("schema") != "pc2235-cpp17-sim/2":
         raise AssertionError("Bad sim_summary schema")
     if not (summary["max_rel_err_bulk_6x6_vs_eq42_small_k"] < 0.05):
         raise AssertionError("C++17 6x6 bulk Eu deviates too far from Eq. (42) at small k")
@@ -296,14 +306,29 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
         raise AssertionError("C++17 vs Arb mismatch for A2u/Eu ratio at -100 meV")
 
     bmo_arb = float(certs["theorem_4_bkt_bmo_universal_jump"]["BMO_coeff_per_hbar_over_e2_iv"][0])
+    if abs(summary["BKT_nearTc_slope_at_1Ohm"] - bmo_arb) > 2e-4:
+        raise AssertionError("C++17 BKT near-Tc slope at 1 Ohm deviates from 14*zeta(3)/pi^4")
     if abs(summary["BKT_BMO_slope_at_200Ohm"] - bmo_arb) > 0.015:
-        raise AssertionError("C++17 BKT low-R slope deviates from exact BMO coefficient")
+        raise AssertionError("C++17 BKT low-R slope deviates from leading-order BMO coefficient")
 
-    # Check Hc2(T->0, r=0) -> 1/sqrt(2), Hc2(T->0, r=50) -> sqrt(2)
-    if not (0.68 < summary["Hc2_over_HP_r0_at_T0p05"] < 0.74):
-        raise AssertionError("C++17 Sarma supercooling field Hc2/HP(r=0) out of range")
-    if not (1.35 < summary["Hc2_over_HP_r50_at_T0p05"] < 1.45):
-        raise AssertionError("C++17 Gor'kov-Rashba Hc2/HP(r=50) out of range")
+    # Check q=0 Hc2 limits (r=0 -> 1/sqrt(2), r=50 -> sqrt(2))
+    if not (0.68 < summary["Hc2_q0_over_HP_r0_at_T0p05"] < 0.74):
+        raise AssertionError("C++17 q=0 Sarma supercooling field Hc2/HP(r=0) out of range")
+    if not (1.35 < summary["Hc2_q0_over_HP_r50_at_T0p05"] < 1.45):
+        raise AssertionError("C++17 q=0 Gor'kov-Rashba Hc2/HP(r=50) out of range")
+
+    # Cross-check C++17 finite-momentum helical (q_tilde=h) against 80-dps acb.digamma certificates
+    # and enforce q_opt >= q_h
+    hel = certs["theorem_3_rashba_dos_pauli_lifshitz"]["universal_bcs_and_pauli"]["helical_strong_rashba_equal_dos_qh"]
+    for tag, skey_qh, skey_qo, min_b in [
+        ("T_over_Tc_0p20", "Hc2_helical_qh_over_HP_at_T0p20", "Hc2_helical_qopt_over_HP_at_T0p20", 3.5),
+        ("T_over_Tc_0p10", "Hc2_helical_qh_over_HP_at_T0p10", "Hc2_helical_qopt_over_HP_at_T0p10", 7.0),
+        ("T_over_Tc_0p05", "Hc2_helical_qh_over_HP_at_T0p05", "Hc2_helical_qopt_over_HP_at_T0p05", 14.0),
+    ]:
+        if abs(summary[skey_qh] - hel[tag]["Hc2_over_HP_qh"]) > 1e-9:
+            raise AssertionError(f"C++17 vs Arb helical q=h mismatch at {tag}")
+        if not (summary[skey_qo] + 1e-12 >= summary[skey_qh] and summary[skey_qo] >= min_b):
+            raise AssertionError(f"C++17 helical q_opt failed bound at {tag}")
 
     # Check Lifshitz dip for dirty s+- and rise for clean s++
     if not (summary["lifshitz_Tc_ratio_2D_spm_dirty"] < 0.99):
@@ -345,7 +370,7 @@ def verify_sim_outputs(data_dir: Path, certs: dict) -> dict:
 
 
 def verify_audit(audit: dict) -> tuple[int, int]:
-    if audit.get("schema") != "pc2235-primary-sources-audit/1":
+    if audit.get("schema") != "pc2235-primary-sources-audit/2":
         raise AssertionError("Bad audit schema")
     # Forbid hardcoded verified/confirmed booleans anywhere in JSON tree
     def scan_keys(obj):
@@ -364,11 +389,13 @@ def verify_audit(audit: dict) -> tuple[int, int]:
         raise AssertionError("Too few checked_by_calculation audit entries")
     n_flagged = 0
     for c in checks:
+        if c["id"] == "AUD-01":
+            raise AssertionError("Former AUD-01 flag must remain removed")
         pv = arb(str(c["printed_value"]))
         rv = arb(str(c["recomputed_value"]))
         tol = arb(str(c["relative_tolerance"]))
         rel = abs(rv - pv) / abs(pv) if c["printed_value"] != 0 else abs(rv)
-        expected_flag = bool(rel > tol) or (c["flag_reason"] == "catalogue_year_mismatch_2022_vs_2023")
+        expected_flag = bool(rel > tol)
         if c["flagged"] != expected_flag:
             raise AssertionError(f"Audit flag inconsistency for {c['id']}: {c['flagged']} != {expected_flag}")
         if c["flagged"]:
@@ -404,7 +431,7 @@ def verify_trace(trace_path: Path) -> int:
 
 
 def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
-    """Execute 28 real adversarial math, code, audit, trace, and manifest tamper tests."""
+    """Execute 30 real adversarial math, code, audit, trace, and manifest tamper tests."""
     passed = 0
 
     def expect_reject(name: str, fn) -> None:
@@ -438,13 +465,13 @@ def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
     mut_cert(lambda c: c["theorem_2_confinement_and_2210_audit"]["bcs_tc_audit"].update({"Tc_K_at_lam013_3meV_iv": ["0.35", "0.35"]}), "T11_T2_Tc_0p35_false")
     mut_cert(lambda c: c["theorem_2_confinement_and_2210_audit"]["table_II_raman_vs_slater"].update({"lambda_ratio_sq_iv": ["6.76", "6.76"]}), "T12_T2_tab2_676")
     mut_cert(lambda c: c["theorem_3_rashba_dos_pauli_lifshitz"]["universal_bcs_and_pauli"].update({"bcs_gap_ratio_2Delta_over_kBTc_iv": ["3.528", "3.528"]}), "T13_T3_bcs_ratio_rounded")
-    mut_cert(lambda c: c["theorem_3_rashba_dos_pauli_lifshitz"]["universal_bcs_and_pauli"].update({"clean_2d_rashba_Hc2_over_HP_iv": ["1.0", "1.0"]}), "T14_T3_rashba_hc2_1")
+    mut_cert(lambda c: c["theorem_3_rashba_dos_pauli_lifshitz"]["universal_bcs_and_pauli"].update({"clean_2d_rashba_q0_Hc2_over_HP_iv": ["1.0", "1.0"]}), "T14_T3_rashba_hc2_1")
     mut_cert(lambda c: c["theorem_3_rashba_dos_pauli_lifshitz"]["lifshitz_and_ag_certs"].update({"AG_Gamma_c_over_kBTc0_iv": ["0.88", "0.88"]}), "T15_T3_AG_crit_loose")
     mut_cert(lambda c: c["theorem_3_rashba_dos_pauli_lifshitz"]["lifshitz_and_ag_certs"].update({"AG_Tc_over_Tc0_at_Gamma_0p5Tc0_iv": ["0.65", "0.65"]}), "T16_T3_AG_root_wrong")
     mut_cert(lambda c: c["theorem_4_bkt_bmo_universal_jump"].update({"BMO_coeff_per_hbar_over_e2_iv": ["0.173", "0.173"]}), "T17_T4_BMO_rounded")
     mut_cert(lambda c: c["theorem_4_bkt_bmo_universal_jump"].update({"R_char_ohm_iv": ["25812.8", "25812.8"]}), "T18_T4_Rchar_2pi_bug")
-    mut_cert(lambda c: c["theorem_5_fisher_discriminability"].update({"fisher_det_iv": ["-1.0", "-1.0"]}), "T19_T5_neg_fisher_det")
-    mut_cert(lambda c: c["theorem_5_fisher_discriminability"]["fisher_matrix_2x2_iv"][0].__setitem__(1, ["99.0", "99.0"]), "T20_T5_asym_fisher")
+    mut_cert(lambda c: c["theorem_3_rashba_dos_pauli_lifshitz"]["universal_bcs_and_pauli"]["helical_strong_rashba_equal_dos_qh"]["T_over_Tc_0p05"].update({"Hc2_over_HP_qh": 1.41421356}), "T19_T3_helical_q0_confused")
+    mut_cert(lambda c: c["theorem_4_bkt_bmo_universal_jump"].update({"is_exact_for_all_R": True}), "T20_T4_bkt_marked_exact")
 
     # 21-22: Primary-source audit tamper tests
     def mut_audit(fn, name):
@@ -453,7 +480,7 @@ def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
         expect_reject(name, lambda: verify_audit(a2))
 
     mut_audit(lambda a: a["checked_by_calculation"][0].update({"verified": True}), "T21_audit_hardcoded_verified")
-    mut_audit(lambda a: a["checked_by_calculation"][3].update({"flagged": False}), "T22_audit_unflag_AUD04")
+    mut_audit(lambda a: next(x for x in a["checked_by_calculation"] if x["id"] == "AUD-04").update({"flagged": False}), "T22_audit_unflag_AUD04")
 
     # 23-28: Tempdir repo tamper tests (sim CSV, NaN, BKT monotonicity, trace leak, manifest SHA, extra file)
     with tempfile.TemporaryDirectory() as td:
@@ -510,7 +537,15 @@ def run_tamper_suite(repo: Path, certs: dict, audit: dict) -> int:
         expect_reject("T28_manifest_extra_file", lambda: check_manifest(tp))
         p_extra.unlink()
 
-    assert passed == 28, f"Expected 28 tamper tests, got {passed}"
+    # T29: Resurrect withdrawn Theorem 5
+    mut_cert(lambda c: c.update({"theorem_5_fisher_discriminability": {}}), "T29_resurrect_withdrawn_T5")
+    # T30: Resurrect removed AUD-01 flag
+    mut_audit(lambda a: a["checked_by_calculation"].append({
+        "id": "AUD-01", "printed_value": 2022.0, "recomputed_value": 2023.0,
+        "relative_tolerance": 0.0, "flagged": True, "flag_reason": "removed",
+    }), "T30_resurrect_AUD01_flag")
+
+    assert passed == 30, f"Expected 30 tamper tests, got {passed}"
     return passed
 
 
@@ -534,7 +569,7 @@ def main() -> None:
     tamper_msg = "SKIPPED"
     if run_tamper:
         nt = run_tamper_suite(repo, certs, audit)
-        tamper_msg = f"{nt}/28_REJECTED"
+        tamper_msg = f"{nt}/30_REJECTED"
 
     print(f"MANIFEST_FILES_VERIFIED={n_manifest}")
     print(f"PYC_COUNT={pyc_count}")
@@ -543,7 +578,8 @@ def main() -> None:
     print(f"CPP17_CROSSCHECK=PASS (Eu_dm100={sim_summary['Eu_lambda_suppression_at_dm100meV']:.6e}, "
           f"A2u_over_Eu={sim_summary['A2u_over_Eu_ratio_at_dm100meV']:.4f}, "
           f"BKT_1kOhm={sim_summary['BKT_TBKT_over_Tc_at_1kOhm']:.6f}, "
-          f"Hc2_r50={sim_summary['Hc2_over_HP_r50_at_T0p05']:.6f})")
+          f"Hc2_q0_r50={sim_summary['Hc2_q0_over_HP_r50_at_T0p05']:.6f}, "
+          f"Hc2_hel_qopt_005={sim_summary['Hc2_helical_qopt_over_HP_at_T0p05']:.6f})")
     print(f"PRIMARY_AUDIT=PASS (checked_by_calculation={n_calc}, flagged={n_flagged}, hardcoded_booleans=0)")
     print(f"TRACE_EVENTS={n_trace} (pc-trace/1)")
     print(f"TAMPER_TESTS={tamper_msg}")

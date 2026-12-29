@@ -41,11 +41,10 @@ def make_calc_entry(
     recomputed: arb,
     rel_tol: float,
     note: str,
-    force_flag_reason: str | None = None,
 ) -> dict:
     pv = arb(str(printed_val))
     rel_err = abs(recomputed - pv) / abs(pv) if printed_val != 0 else abs(recomputed)
-    flagged = bool(rel_err > arb(str(rel_tol))) or (force_flag_reason is not None)
+    flagged = bool(rel_err > arb(str(rel_tol)))
     return {
         "id": aid,
         "source": source,
@@ -56,9 +55,7 @@ def make_calc_entry(
         "relative_discrepancy": fnum(rel_err, 6),
         "relative_tolerance": rel_tol,
         "flagged": flagged,
-        "flag_reason": force_flag_reason if force_flag_reason else (
-            "relative_discrepancy_exceeds_tolerance" if flagged else None
-        ),
+        "flag_reason": "relative_discrepancy_exceeds_tolerance" if flagged else None,
         "note": note,
     }
 
@@ -73,22 +70,9 @@ def main() -> None:
 
     checks = []
 
-    # AUD-01: Card metadata publication year of arXiv:2210.05753
-    card_year = 2022
-    crossref_year = 2023
-    checks.append(make_calc_entry(
-        "AUD-01",
-        "PC-2235 card / Crossref 10.1103/PhysRevResearch.5.023177",
-        "problem card Sources[1] vs Crossref issued date (2023-06-20)",
-        "Phys. Rev. Research 5, 023177, 2022",
-        float(card_year),
-        arb(crossref_year),
-        0.0,
-        "arXiv v1 was submitted 2022-10-11 (v2 2023-04-21), but journal publication date is 2023-06-20.",
-        force_flag_reason="catalogue_year_mismatch_2022_vs_2023",
-    ))
-
     # AUD-02: 2210.05753 Eq. (44) k_max * a = sqrt(xi / (2*t4)) ~ 0.42
+    # (Former AUD-01 catalogue-year flag was removed in revision 1 because the problem card
+    #  lists arXiv year 2022 and explicitly notes the journal version came later; see MAN-12.)
     kmax_a = (xi / (arb(2) * t4)).sqrt()
     checks.append(make_calc_entry(
         "AUD-02",
@@ -208,6 +192,19 @@ def main() -> None:
         "Exact product 0.65 * 10 nm = 6.5 nm (7.14% below rounded '~7 nm'; Fig. 3 specifically uses 6.8 nm).",
     ))
 
+    # AUD-11: 2210.05753 p. 14 BCS prefactor 2*exp(gamma_E)/pi = 1.133866 vs printed 1.13
+    bcs_pref_exact = arb(2) * arb.const_euler().exp() / pi_a
+    checks.append(make_calc_entry(
+        "AUD-11",
+        "arXiv:2210.05753v2",
+        "Sec. VI.C, p. 14",
+        "weak-coupling BCS formula k_B Tc = 1.13 hbar*omega_TO exp(-1/lambda_BCS)",
+        1.13,
+        bcs_pref_exact,
+        0.01,
+        "Exact 2*exp(gamma_E)/pi = 1.133866 (0.34% above rounded 1.13).",
+    ))
+
     manual_reading_only = [
         {
             "id": "MAN-01",
@@ -264,11 +261,16 @@ def main() -> None:
             "source": "Crossref-verified DOIs: 10.1088/1361-6633/aa892d (Pai 2018), 10.1073/pnas.1713916115 (Swartz 2018), 10.1103/PhysRevB.96.014513 (Kuerten 2017)",
             "scope": "Verified bibliographic metadata via Crossref REST API. Unrelated search hit arXiv:1704.02325 (GR Minkowski functionals) was rejected and deleted prior to extraction; unverified DOI 10.1038/nature12595 (Dror 2013 GPCR) was rejected and excluded.",
         },
+        {
+            "id": "MAN-12",
+            "source": "arXiv:2210.05753 bibliographic timeline / Crossref 10.1103/PhysRevResearch.5.023177",
+            "scope": "Unflagged bibliographic note: arXiv v1 submitted 2022-10-11 (v2 2023-04-21), journal version Phys. Rev. Research 5, 023177 issued 2023-06-20. Former AUD-01 flag removed in revision 1 because the problem card states 'arXiv, later Phys. Rev. Research 5, 023177, 2022'.",
+        },
     ]
 
     n_flagged = sum(1 for c in checks if c["flagged"])
     payload = {
-        "schema": "pc2235-primary-sources-audit/1",
+        "schema": "pc2235-primary-sources-audit/2",
         "flint_version": flint.__version__,
         "arb_dps": 80,
         "summary": {

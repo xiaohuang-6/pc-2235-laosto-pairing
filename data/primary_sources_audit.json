@@ -2,19 +2,6 @@
   "arb_dps": 80,
   "checked_by_calculation": [
     {
-      "flag_reason": "catalogue_year_mismatch_2022_vs_2023",
-      "flagged": true,
-      "id": "AUD-01",
-      "location": "problem card Sources[1] vs Crossref issued date (2023-06-20)",
-      "note": "arXiv v1 was submitted 2022-10-11 (v2 2023-04-21), but journal publication date is 2023-06-20.",
-      "printed_claim": "Phys. Rev. Research 5, 023177, 2022",
-      "printed_value": 2022.0,
-      "recomputed_value": 2023.0,
-      "relative_discrepancy": 0.00049456,
-      "relative_tolerance": 0.0,
-      "source": "PC-2235 card / Crossref 10.1103/PhysRevResearch.5.023177"
-    },
-    {
       "flag_reason": null,
       "flagged": false,
       "id": "AUD-02",
@@ -130,6 +117,19 @@
       "relative_discrepancy": 0.0714286,
       "relative_tolerance": 0.08,
       "source": "arXiv:1611.07763 (PRB 96, 094518, 2017)"
+    },
+    {
+      "flag_reason": null,
+      "flagged": false,
+      "id": "AUD-11",
+      "location": "Sec. VI.C, p. 14",
+      "note": "Exact 2*exp(gamma_E)/pi = 1.133866 (0.34% above rounded 1.13).",
+      "printed_claim": "weak-coupling BCS formula k_B Tc = 1.13 hbar*omega_TO exp(-1/lambda_BCS)",
+      "printed_value": 1.13,
+      "recomputed_value": 1.133865917,
+      "relative_discrepancy": 0.00342117,
+      "relative_tolerance": 0.01,
+      "source": "arXiv:2210.05753v2"
     }
   ],
   "flint_version": "0.9.0",
@@ -188,12 +188,17 @@
       "id": "MAN-11",
       "scope": "Verified bibliographic metadata via Crossref REST API. Unrelated search hit arXiv:1704.02325 (GR Minkowski functionals) was rejected and deleted prior to extraction; unverified DOI 10.1038/nature12595 (Dror 2013 GPCR) was rejected and excluded.",
       "source": "Crossref-verified DOIs: 10.1088/1361-6633/aa892d (Pai 2018), 10.1073/pnas.1713916115 (Swartz 2018), 10.1103/PhysRevB.96.014513 (Kuerten 2017)"
+    },
+    {
+      "id": "MAN-12",
+      "scope": "Unflagged bibliographic note: arXiv v1 submitted 2022-10-11 (v2 2023-04-21), journal version Phys. Rev. Research 5, 023177 issued 2023-06-20. Former AUD-01 flag removed in revision 1 because the problem card states 'arXiv, later Phys. Rev. Research 5, 023177, 2022'.",
+      "source": "arXiv:2210.05753 bibliographic timeline / Crossref 10.1103/PhysRevResearch.5.023177"
     }
   ],
-  "schema": "pc2235-primary-sources-audit/1",
+  "schema": "pc2235-primary-sources-audit/2",
   "summary": {
     "checked_by_calculation_count": 10,
-    "flagged_count": 4,
-    "manual_reading_only_count": 11
+    "flagged_count": 3,
+    "manual_reading_only_count": 12
   }
 }

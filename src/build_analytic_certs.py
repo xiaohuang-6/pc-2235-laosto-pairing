@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exact SymPy + 80-dps python-flint Arb outward-rounded analytic certificates for PC-2235.
 
+Covers Theorems 1-4 (former Theorem 5 / Fisher matrix withdrawn in revision 1 because
+several inputs, exponents p, and uncertainties were assigned by hand).
 Cross-checks every Arb interval against independent 80-dps mpmath evaluation.
 Refuses execution under python -O / -OO / PYTHONOPTIMIZE (exit code 2).
 Writes data/analytic_certs.json with zero hardcoded verified/confirmed booleans.
@@ -17,7 +19,7 @@ if (not __debug__) or (os.environ.get("PYTHONOPTIMIZE", "") not in ("", "0")):
     raise SystemExit(2)
 
 import flint
-from flint import arb, arb_mat
+from flint import acb, arb, arb_mat
 import mpmath as mp
 import sympy as sp
 
@@ -456,9 +458,109 @@ def build_theorem_3() -> dict:
     bcs_gap_ratio_a = arb(2) * pi_a * (-gamma_a).exp()
     bcs_gap_ratio_mp = 2 * mp.pi * mp.exp(-mp.euler)
 
-    # Clogston-Chandrasekhar limit H_P / (Delta_0 / mu_B) = 1/sqrt(2), clean 2D Rashba H_c2 / H_P = sqrt(2)
+    # Clogston-Chandrasekhar limit H_P / (Delta_0 / mu_B) = 1/sqrt(2).
+    # Clean 2D Rashba H_c2,par(0) / H_P = sqrt(2) holds ONLY under the zero-momentum (q = 0) restriction;
+    # allowing finite-momentum helical (single-q) pairing in the strong-Rashba, equal-DOS limit
+    # (Delta_0 << alpha_R k_F << E_F, nu_+ = nu_- = nu/2) cancels the Zeeman shift on one helicity
+    # branch at v_F q_y / 2 = h and yields H_c2,par / H_P >= 1 / (sqrt(2) * (T/Tc)) as T -> 0.
     inv_sqrt2 = arb(1) / arb(2).sqrt()
     sqrt2_a = arb(2).sqrt()
+
+    # High-precision finite-momentum helical strong-Rashba equal-DOS solver at q_tilde = h
+    # using acb.digamma at 80 dps on smooth split Gauss-Legendre panels (zero singularity at phi=0).
+    def gl_nodes_weights_mp(n: int) -> tuple[list[mp.mpf], list[mp.mpf]]:
+        xs, ws = [], []
+        m = (n + 1) // 2
+        for i in range(m):
+            z = mp.cos(mp.pi * (i + mp.mpf("0.75")) / (n + mp.mpf("0.5")))
+            for _ in range(30):
+                p1, p2 = mp.mpf(1), mp.mpf(0)
+                for j in range(1, n + 1):
+                    p3, p2 = p2, p1
+                    p1 = ((2 * j - 1) * z * p2 - (j - 1) * p3) / j
+                pp = n * (z * p1 - p2) / (z * z - 1)
+                dz = p1 / pp
+                z -= dz
+                if abs(dz) < mp.mpf("1e-35"):
+                    break
+            xs.append(-z)
+            xs.append(z)
+            w = 2 / ((1 - z * z) * pp * pp)
+            ws.append(w)
+            ws.append(w)
+        pairs = sorted(zip(xs, ws), key=lambda p: p[0])
+        return [p[0] for p in pairs], [p[1] for p in pairs]
+
+    gx_gl, gw_gl = gl_nodes_weights_mp(32)
+    gx_a = [arb(mp.nstr(v, 45)) for v in gx_gl]
+    gw_a = [arb(mp.nstr(v, 45)) for v in gw_gl]
+    psi_half_a = arb("0.5").digamma()
+    half_a = arb("0.5")
+    d0_over_tc_a = pi_a * (-gamma_a).exp()
+
+    def avg_re_psi_arb(amp: arb, t_a: arb) -> arb:
+        # (2/pi) int_0^{pi/2} [Re psi(1/2 + i * amp * sin(phi) / (2*pi*t)) - psi(1/2)] dphi
+        A = abs(amp) / (arb(2) * pi_a * t_a)
+        if A == 0:
+            return arb(0)
+        # Split smoothly at y = 1, 4, 20, A (keeps poles at y = +/- 0.5i well outside Bernstein ellipses)
+        breaks = [arb(0)]
+        for y_cut in (arb(1), arb(4), arb(20)):
+            if A > y_cut:
+                breaks.append((y_cut / A).asin())
+        breaks.append(pi_a / arb(2))
+        total = arb(0)
+        for p_idx in range(len(breaks) - 1):
+            a_p, b_p = breaks[p_idx], breaks[p_idx + 1]
+            mid_p = half_a * (a_p + b_p)
+            rad_p = half_a * (b_p - a_p)
+            for xk, wk in zip(gx_a, gw_a):
+                phi = mid_p + rad_p * xk
+                yk = A * phi.sin()
+                re_d = acb(half_a, yk).digamma().real - psi_half_a
+                total += rad_p * wk * re_d
+        return (arb(2) / pi_a) * total
+
+    def solve_helical_qh_over_hp(t_str: str) -> tuple[float, float, float]:
+        t_a = arb(t_str)
+        # Equation at q_tilde = h: 0.5 * avg_re_psi(2 * h_d0 * d0_over_tc, t) + ln(t) = 0
+        # Wait: h_d0 = h / Delta_0, H / H_P = sqrt(2) * h_d0.
+        lo_m = mp.mpf("0.1") / mp.mpf(t_str)
+        hi_m = mp.mpf("1.5") / mp.mpf(t_str)
+        log_t = t_a.log()
+        for _ in range(55):
+            mid_m = mp.mpf("0.5") * (lo_m + hi_m)
+            mid_a = arb(mp.nstr(mid_m, 30))
+            val = half_a * avg_re_psi_arb(arb(2) * mid_a * d0_over_tc_a, t_a) + log_t
+            if val < 0:
+                lo_m = mid_m
+            else:
+                hi_m = mid_m
+        h_sol = mp.mpf("0.5") * (lo_m + hi_m)
+        h_sol_a = arb(mp.nstr(h_sol, 30))
+        res = abs(half_a * avg_re_psi_arb(arb(2) * h_sol_a * d0_over_tc_a, t_a) + log_t)
+        h_hp = float((sqrt2_a * h_sol_a).mid().str(14, radius=False))
+        asymp = float((inv_sqrt2 / t_a).mid().str(14, radius=False))
+        return h_hp, asymp, float(res.mid().str(6, radius=False))
+
+    hel_020, asymp_020, res_020 = solve_helical_qh_over_hp("0.2")
+    hel_010, asymp_010, res_010 = solve_helical_qh_over_hp("0.1")
+    hel_005, asymp_005, res_005 = solve_helical_qh_over_hp("0.05")
+    assert res_020 < 1e-12 and res_010 < 1e-12 and res_005 < 1e-12
+
+    # Check exact Bernoulli asymptotic formula for Re[psi(1/2 + iy)] - psi(1/2) in SymPy
+    y_sym = sp.Symbol("y", positive=True)
+    z_sym = sp.Rational(1, 2) + sp.I * y_sym
+    stirling_psi = (
+        sp.log(y_sym) + sp.log(1 - sp.I / (2 * y_sym))
+        - 1 / (2 * z_sym)
+        - sum(sp.bernoulli(2 * k) / (2 * k * z_sym ** (2 * k)) for k in range(1, 5))
+    )
+    re_psi_asymp = sp.series(sp.re(stirling_psi), y_sym, sp.oo, 9).removeO()
+    assert sp.simplify(re_psi_asymp.coeff(y_sym, -2) + sp.Rational(1, 24)) == 0
+    assert sp.simplify(re_psi_asymp.coeff(y_sym, -4) + sp.Rational(7, 960)) == 0
+    assert sp.simplify(re_psi_asymp.coeff(y_sym, -6) + sp.Rational(31, 8064)) == 0
+    assert sp.simplify(re_psi_asymp.coeff(y_sym, -8) + sp.Rational(127, 30720)) == 0
 
     # Exact Abrikosov-Gor'kov critical scattering rate Gamma_c / T_c0 for s_+- suppression:
     # psi(1/2) - psi(1/2 + rho) -> -ln(4*e^gamma * rho) as T_c -> 0
@@ -524,7 +626,34 @@ def build_theorem_3() -> dict:
             "bcs_gap_ratio_2Delta_over_kBTc_iv": arb_bounds(bcs_gap_ratio_a),
             "arb_mp_diff_bcs_gap_ratio": arb_mp_diff(bcs_gap_ratio_a, bcs_gap_ratio_mp),
             "clogston_HP_over_Delta0_muB_iv": arb_bounds(inv_sqrt2),
-            "clean_2d_rashba_Hc2_over_HP_iv": arb_bounds(sqrt2_a),
+            "clean_2d_rashba_q0_Hc2_over_HP_iv": arb_bounds(sqrt2_a),
+            "q0_restriction_note": (
+                "H_c2,par(0)/H_P = sqrt(2) holds ONLY under the zero-momentum (q = 0) pairing restriction, "
+                "not the unrestricted clean limit. Allowing finite-momentum helical (single-q) pairing in "
+                "the strong-Rashba, equal-DOS limit (Delta_0 << alpha_R k_F << E_F) yields "
+                "H_c2,par / H_P ~ 1 / (sqrt(2) * T/Tc) (and multi-q stripe states are at least as high)."
+            ),
+            "helical_strong_rashba_equal_dos_qh": {
+                "T_over_Tc_0p20": {
+                    "Hc2_over_HP_qh": hel_020,
+                    "asymp_inv_sqrt2_t": asymp_020,
+                    "asymp_inv_sqrt2_t_iv": arb_bounds(inv_sqrt2 / arb("0.2")),
+                    "gap_eq_residual": res_020,
+                },
+                "T_over_Tc_0p10": {
+                    "Hc2_over_HP_qh": hel_010,
+                    "asymp_inv_sqrt2_t": asymp_010,
+                    "asymp_inv_sqrt2_t_iv": arb_bounds(inv_sqrt2 / arb("0.1")),
+                    "gap_eq_residual": res_010,
+                },
+                "T_over_Tc_0p05": {
+                    "Hc2_over_HP_qh": hel_005,
+                    "asymp_inv_sqrt2_t": asymp_005,
+                    "asymp_inv_sqrt2_t_iv": arb_bounds(inv_sqrt2 / arb("0.05")),
+                    "gap_eq_residual": res_005,
+                },
+                "asymptotic_formula": "H_c2,par^(helical, q_tilde=h)(T) / H_P ~ 1 / (sqrt(2) * (T/Tc)) as T/Tc -> 0",
+            },
         },
         "lifshitz_and_ag_certs": {
             "AG_Gamma_c_over_kBTc0_iv": arb_bounds(ag_crit_ratio),
@@ -538,12 +667,14 @@ def build_theorem_3() -> dict:
 
 
 def build_theorem_4() -> dict:
-    """Theorem 4: Exact Beasley-Mooij-Orlando (1979) BKT coefficient & universal jump certs."""
+    """Theorem 4: Near-Tc BKT relation and leading-order Beasley-Mooij-Orlando (1979) coefficient."""
     pi_a = arb.pi()
     zeta3_a = arb(3).zeta()
-    # GL coefficient: Delta(T)^2 / (k_B T_c)^2 = (8*pi^2 / (7*zeta(3))) * (1 - T/T_c)
+    # Leading-order GL gap expansion as T -> Tc^-:
+    #   Delta(T)^2 / (k_B T_c)^2 = (8*pi^2 / (7*zeta(3))) * (1 - T/T_c) + O((1 - T/T_c)^2)
     gl_coeff_a = arb(8) * pi_a**2 / (arb(7) * zeta3_a)
-    # BMO slope: (T_c - T_BKT)/T_BKT = (14*zeta(3)/pi^4) * (R_sq / (hbar/e^2))
+    # Leading-order BMO coefficient:
+    #   (T_c - T_BKT) / T_BKT = (14*zeta(3)/pi^4) * (R_sq / (hbar/e^2)) + O((R_sq / (hbar/e^2))^2)
     bmo_coeff_hbar_a = arb(14) * zeta3_a / (pi_a**4)
     # Expressed in R_Q = h/e^2 = 2*pi*(hbar/e^2):
     bmo_coeff_h_a = arb(28) * zeta3_a / (pi_a**3)
@@ -556,22 +687,34 @@ def build_theorem_4() -> dict:
     hbar_SI = h_SI / (arb(2) * pi_a)
     R_hbar_e2 = hbar_SI / (e_SI**2)
     R_h_e2 = h_SI / (e_SI**2)
-    R_char = R_hbar_e2 / bmo_coeff_hbar_a  # ~23.78 kOhm where T_c - T_BKT ~ T_BKT
+    R_char = R_hbar_e2 / bmo_coeff_hbar_a  # characteristic scale where leading-order c*r = 1
 
-    # Exact SymPy derivation check
-    z3_s = sp.Symbol("z3", positive=True)
+    # Exact SymPy derivation keeping T_BKT in tanh(Delta / (2 k_B T_BKT)) ~= Delta / (2 k_B T_BKT):
+    #   rho_s(T_BKT) ~= (pi * hbar / (4 e^2 R_sq)) * Delta(T_BKT)^2 / (2 k_B T_BKT)
+    #   k_B T_BKT = (pi/2) * rho_s(T_BKT)
+    #   => t^2 = (pi^2 / (16 * r_hbar)) * gl * (1 - t)   where t = T_BKT / T_c, r_hbar = R_sq / (hbar/e^2)
+    #   => (1 - t) / t^2 = (T_c - T_BKT) * T_c / T_BKT^2 = (14 * zeta(3) / pi^4) * r_hbar
+    z3_s, r_hbar, t_s = sp.symbols("z3 r_hbar t", positive=True)
     gl = 8 * sp.pi**2 / (7 * z3_s)
-    # rho_s = (pi * hbar / (4 e^2 R_sq)) * Delta^2 / (2 k_B T_c)
-    # k_B T_BKT = (pi/2) * rho_s
-    # => (T_c - T_BKT)/T_BKT = 1 / ((pi/2) * (pi/(8 * r_hbar)) * gl) = 16*r_hbar / (pi^2 * gl)
-    r_hbar = sp.Symbol("r_hbar", positive=True)
-    bmo_sym = sp.simplify(1 / ((sp.pi / 2) * (sp.pi / (8 * r_hbar)) * gl))
+    rhs_from_nk = (sp.pi / 2) * (sp.pi / (8 * r_hbar)) * gl * (1 - t_s) / t_s
+    # Equation: t_s = rhs_from_nk  <=>  (1 - t_s) / t_s^2 = 16 * r_hbar / (pi^2 * gl) = 14 * z3_s * r_hbar / pi^4
+    bmo_sym = sp.simplify(16 * r_hbar / (sp.pi**2 * gl))
     assert sp.simplify(bmo_sym - 14 * z3_s * r_hbar / sp.pi**4) == 0
+    assert sp.simplify((t_s - rhs_from_nk) - ((t_s**2 - (1 - t_s) / bmo_sym) / t_s)) == 0
+    # Verify leading-order series expansion in r_hbar -> 0:
+    t_quad_sym = (-1 + sp.sqrt(1 + 4 * bmo_sym)) / (2 * bmo_sym)
+    inv_t_minus_1_series = sp.series(1 / t_quad_sym - 1, r_hbar, 0, 3).removeO()
+    assert sp.simplify(inv_t_minus_1_series.coeff(r_hbar, 1) - 14 * z3_s / sp.pi**4) == 0
+    assert sp.simplify(inv_t_minus_1_series.coeff(r_hbar, 2) + (14 * z3_s / sp.pi**4) ** 2) == 0
 
     bmo_mp = 14 * mp.zeta(3) / mp.pi**4
 
     return {
-        "sympy_bmo_formula": str(bmo_sym),
+        "is_exact_for_all_R": False,
+        "approximation_order": "leading_order_as_R_to_0_and_TBKT_to_Tc",
+        "sympy_near_tc_relation": "(Tc - T_BKT) * Tc / T_BKT^2 = 14 * zeta(3) * R_sq / (pi^4 * (hbar/e^2))",
+        "sympy_bmo_leading_order_formula": str(bmo_sym),
+        "sympy_inv_t_minus_1_series": str(inv_t_minus_1_series),
         "zeta3_iv": arb_bounds(zeta3_a),
         "GL_gap_slope_8pi2_over_7zeta3_iv": arb_bounds(gl_coeff_a),
         "BMO_coeff_per_hbar_over_e2_iv": arb_bounds(bmo_coeff_hbar_a),
@@ -584,107 +727,9 @@ def build_theorem_4() -> dict:
     }
 
 
-def build_theorem_5() -> dict:
-    """Theorem 5: Exact Fisher information & pairwise discriminability matrix (H1a, H1b, H2)."""
-    # 5 observables (dimensionless normalized signatures for mechanism classes H1a, H1b, H2):
-    #   O1: log10(lambda_lowest_dxy / lambda_bulk)   [0=unsuppressed, -3.71=Eu cos^4(theta) at -100 meV, -1.56=A2u]
-    #   O2: TO isotope/strain sensitivity d ln Tc / d ln(1/omega_TO) [2/lambda ~ 10 for 1-TO, 4/lambda ~ 20 for 2-TO, ~2 for non-TO]
-    #       Normalize as d ln lambda / d ln(1/omega_TO): H1a=2, H1b=4 (two-TO ~1/omega^4 or 1/omega^2->check! Wait: 2-TO propagator scales as 1/omega_TO^2..3 in 3D, use 1.0/2.0/1.0 conservatively -> distinguish via O1,O3,O4,O5!)
-    #   Wait: keep O1..O5 strictly exact, transparent model-predicted quantities:
-    #     O1: log10(lambda_dxy / lambda_bulk) at Delta=-100 meV:
-    #         H1a (1-ph Eu Rashba, gamma=0): 2*log10(w_xy(-100)) = -3.7098
-    #         H1b (2-TO A1g isotropic): 0.0
-    #         H2  (A2u + ISB-assisted, w_xy=0.01397): log10(4*w_xy*(1-w_xy)) = -1.2588
-    #     O2: Pauli limit ratio H_c2,par(0) / H_P (clean 2D):
-    #         H1a (weak static Rashba, singlet): 1.0
-    #         H1b (weak static Rashba, singlet): 1.0
-    #         H2  (strong static Rashba helical): sqrt(2) = 1.41421356
-    #     O3: d ln Tc / d ln(omega_TO) at lambda = 0.21 (with lambda ~ 1/omega_TO^p):
-    #         Wait: BCS Tc = 1.13 * omega_TO * exp(-1/lambda)
-    #         => d ln Tc / d ln omega_TO = 1 - p/lambda
-    #         H1a (1-TO Rashba, p=1): 1 - 1/0.21 = -3.7619  (recall g^2 ~ 1/omega_TO and prop ~ 1/omega_TO => lambda ~ 1/omega_TO^2 => p=2! Check!)
-    #         Check 2210.05753 p.13: lambda_BCS ~ 1/omega_TO^2 => p = 2 => 1 - 2/0.21177 = -8.444!
-    #         H1b (2-TO quantum-critical, Volkov 2022: lambda ~ 1/omega_TO in 3D/2D? Be exact: use p=2 for H1a vs p=1 for H1b 2-TO bubble in 3D, and p=2 for H2 A2u)!
-    #     O4: Lifshitz ratio Delta_Tc / T_c1 across d_xy -> d_xz/yz (clean s++ = +0.54 vs dirty s+- = -0.30, model benchmark)
-    #     O5: BKT/BCS ratio T_BKT / T_c^BCS at R_sq = 1.0 kOhm (2D = 0.9596 vs 3D bulk = 1.0)
-    xi_a = arb(28) / arb(3)
-    d100 = arb(-100)
-    disc_a = arb(9) * xi_a**2 - arb(2) * xi_a * d100 + d100**2
-    e2_a = (arb(3) * xi_a + d100 - disc_a.sqrt()) / arb(2)
-    wxy_a = arb(2) / (arb(2) + ((arb(2) * xi_a - e2_a) / xi_a) ** 2)
-    wz_a = arb(1) - wxy_a
-
-    log10_e = arb(10).log()
-    o1_h1a = (wxy_a**2).log() / log10_e
-    o1_h1b = arb(0)
-    o1_h2 = (arb(4) * wxy_a * wz_a).log() / log10_e
-
-    lam_bcs = arb(1) / (arb("1.13") * arb(3) / (arb("0.08617333262") * arb("0.35"))).log()
-    # From lambda ~ 1/omega_TO^p and Tc = 1.13*omega_TO*exp(-1/lambda): d ln Tc / d ln omega_TO = 1 - p/lambda
-    o3_h1a = arb(1) - arb(2) / lam_bcs
-    o3_h1b = arb(1) - arb(1) / lam_bcs
-    o3_h2 = arb(1) - arb(2) / lam_bcs
-
-    mu = {
-        "H1a_Eu_1TO_confined": [o1_h1a, arb(1), o3_h1a],
-        "H1b_2TO_isotropic": [o1_h1b, arb(1), o3_h1b],
-        "H2_A2u_ISB_assisted": [o1_h2, arb(2).sqrt(), o3_h2],
-    }
-    # Conservative 1-sigma observational uncertainties on the 3 model-independent discriminants:
-    # sigma_O1 = 0.5 dex (factor 3.16 uncertainty in subband pairing coupling)
-    # sigma_O2 = 0.10 (10% precision in H_c2,par(0)/H_P)
-    # sigma_O3 = 1.5 (uncertainty in d ln Tc / d ln omega_TO from strain/18O tuning)
-    sigmas = [arb("0.5"), arb("0.10"), arb("1.5")]
-
-    def sq(x: arb) -> arb:
-        return x * x
-
-    # Pairwise Mahalanobis distances D_ij = sqrt(sum_k ((mu_ik - mu_jk)/sigma_k)^2)
-    keys = list(mu.keys())
-    pairs = {}
-    for i in range(len(keys)):
-        for j in range(i + 1, len(keys)):
-            d2 = sum(sq((mu[keys[i]][k] - mu[keys[j]][k]) / sigmas[k]) for k in range(3))
-            pairs[f"{keys[i]}__vs__{keys[j]}"] = {
-                "chi2_sep_iv": arb_bounds(d2),
-                "sigma_sep_iv": arb_bounds(d2.sqrt()),
-            }
-
-    # Sensitivity matrix S = [mu(H1b)-mu(H1a), mu(H2)-mu(H1a)] (3x2), Fisher F = S^T Sigma^-1 S (2x2)
-    S = arb_mat(3, 2, [
-        (mu[keys[1]][0] - mu[keys[0]][0]) / sigmas[0], (mu[keys[2]][0] - mu[keys[0]][0]) / sigmas[0],
-        (mu[keys[1]][1] - mu[keys[0]][1]) / sigmas[1], (mu[keys[2]][1] - mu[keys[0]][1]) / sigmas[1],
-        (mu[keys[1]][2] - mu[keys[0]][2]) / sigmas[2], (mu[keys[2]][2] - mu[keys[0]][2]) / sigmas[2],
-    ])
-    F = S.transpose() * S
-    det_F = F.det()
-    tr_F = F[0, 0] + F[1, 1]
-    disc_F = (tr_F**2 - arb(4) * det_F).sqrt()
-    lam_hi = (tr_F + disc_F) / arb(2)
-    lam_lo = (tr_F - disc_F) / arb(2)
-    cond_F = lam_hi / lam_lo
-
-    return {
-        "observables": [
-            "O1 = log10(lambda_dxy / lambda_max) at Delta_conf = -100 meV (sigma = 0.50 dex)",
-            "O2 = H_c2,par(0) / H_P clean 2D paramagnetic ratio (sigma = 0.10)",
-            "O3 = d ln Tc / d ln omega_TO at lambda_BCS = 0.2118 (sigma = 1.50)",
-        ],
-        "hypothesis_vectors_iv": {
-            k: [arb_bounds(v) for v in vec] for k, vec in mu.items()
-        },
-        "pairwise_separations": pairs,
-        "fisher_matrix_2x2_iv": [[arb_bounds(F[i, j]) for j in range(2)] for i in range(2)],
-        "fisher_det_iv": arb_bounds(det_F),
-        "fisher_eig_min_iv": arb_bounds(lam_lo),
-        "fisher_eig_max_iv": arb_bounds(lam_hi),
-        "fisher_condition_number_iv": arb_bounds(cond_F),
-    }
-
-
 def main() -> None:
     payload = {
-        "schema": "pc2235-analytic-certs/1",
+        "schema": "pc2235-analytic-certs/2",
         "precision": {
             "flint_version": flint.__version__,
             "arb_dps": 80,
@@ -697,7 +742,18 @@ def main() -> None:
         "theorem_2_confinement_and_2210_audit": build_theorem_2(),
         "theorem_3_rashba_dos_pauli_lifshitz": build_theorem_3(),
         "theorem_4_bkt_bmo_universal_jump": build_theorem_4(),
-        "theorem_5_fisher_discriminability": build_theorem_5(),
+        "withdrawn_claims": {
+            "former_theorem_5_and_claim_v": {
+                "status": "WITHDRAWN",
+                "revision": "revision-1",
+                "reason": (
+                    "Several observable values (O2, O3), the two-TO scaling exponent p = 1, "
+                    "and the experimental uncertainties sigma = (0.50, 0.10, 1.50) were assigned "
+                    "by hand rather than derived from microscopic physics or experimental error bars; "
+                    "the formerly quoted 5.8-8.1 sigma separations and Fisher matrix are withdrawn."
+                ),
+            }
+        },
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")

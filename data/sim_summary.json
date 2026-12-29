@@ -1,5 +1,5 @@
 {
-  "schema": "pc2235-cpp17-sim/1",
+  "schema": "pc2235-cpp17-sim/2",
   "max_rel_err_bulk_6x6_vs_eq42_small_k": 4.624246676801e-02,
   "Eu_lambda_suppression_at_dm100meV": 1.950730368247e-04,
   "A2u_over_Eu_ratio_at_dm100meV": 2.823923208273e+02,
@@ -11,7 +11,16 @@
   "lifshitz_Tc_ratio_2D_spm_dirty": 8.314250167487e-01,
   "lifshitz_Tc_ratio_2D_spp_clean": 1.664145834867e+00,
   "BKT_TBKT_over_Tc_at_1kOhm": 9.586528366978e-01,
+  "BKT_TBKT_over_Tc_quad_nearTc_at_1kOhm": 9.611508677313e-01,
+  "BKT_BMO_leading_order_at_1kOhm": 9.596439788580e-01,
+  "BKT_nearTc_slope_at_1Ohm": 1.727656265666e-01,
   "BKT_BMO_slope_at_200Ohm": 1.736300259636e-01,
-  "Hc2_over_HP_r0_at_T0p05": 7.109032500839e-01,
-  "Hc2_over_HP_r50_at_T0p05": 1.414354263513e+00
+  "Hc2_q0_over_HP_r0_at_T0p05": 7.109032502469e-01,
+  "Hc2_q0_over_HP_r50_at_T0p05": 1.414354264161e+00,
+  "Hc2_helical_qh_over_HP_at_T0p20": 3.535533905933e+00,
+  "Hc2_helical_qh_over_HP_at_T0p10": 7.071067811865e+00,
+  "Hc2_helical_qh_over_HP_at_T0p05": 1.414213562373e+01,
+  "Hc2_helical_qopt_over_HP_at_T0p20": 3.539805264859e+00,
+  "Hc2_helical_qopt_over_HP_at_T0p10": 7.071601016320e+00,
+  "Hc2_helical_qopt_over_HP_at_T0p05": 1.414220226872e+01
 }

@@ -7,7 +7,7 @@
     "mpmath_version": "1.4.1",
     "sympy_version": "1.14.0"
   },
-  "schema": "pc2235-analytic-certs/1",
+  "schema": "pc2235-analytic-certs/2",
   "theorem_1_t2g_orbital_inversion": {
     "delta_inversion_scan": {
       "-100.0": {
@@ -472,14 +472,45 @@
         "3.5277539777240913813853242690866438",
         "3.5277539777240913813853242690866791"
       ],
-      "clean_2d_rashba_Hc2_over_HP_iv": [
+      "clean_2d_rashba_q0_Hc2_over_HP_iv": [
         "1.4142135623730950488016887242096839",
         "1.4142135623730950488016887242096981"
       ],
       "clogston_HP_over_Delta0_muB_iv": [
         "0.70710678118654752440084436210484197",
         "0.70710678118654752440084436210484904"
-      ]
+      ],
+      "helical_strong_rashba_equal_dos_qh": {
+        "T_over_Tc_0p05": {
+          "Hc2_over_HP_qh": 14.142135623731,
+          "asymp_inv_sqrt2_t": 14.142135623731,
+          "asymp_inv_sqrt2_t_iv": [
+            "14.142135623730950488016887242096839",
+            "14.142135623730950488016887242096981"
+          ],
+          "gap_eq_residual": 2.77531e-18
+        },
+        "T_over_Tc_0p10": {
+          "Hc2_over_HP_qh": 7.0710678118655,
+          "asymp_inv_sqrt2_t": 7.0710678118655,
+          "asymp_inv_sqrt2_t_iv": [
+            "7.0710678118654752440084436210484197",
+            "7.0710678118654752440084436210484904"
+          ],
+          "gap_eq_residual": 2.77556e-18
+        },
+        "T_over_Tc_0p20": {
+          "Hc2_over_HP_qh": 3.5355339059327,
+          "asymp_inv_sqrt2_t": 3.5355339059327,
+          "asymp_inv_sqrt2_t_iv": [
+            "3.5355339059327376220042218105242098",
+            "3.5355339059327376220042218105242452"
+          ],
+          "gap_eq_residual": 2.76227e-18
+        },
+        "asymptotic_formula": "H_c2,par^(helical, q_tilde=h)(T) / H_P ~ 1 / (sqrt(2) * (T/Tc)) as T/Tc -> 0"
+      },
+      "q0_restriction_note": "H_c2,par(0)/H_P = sqrt(2) holds ONLY under the zero-momentum (q = 0) pairing restriction, not the unrestricted clean limit. Allowing finite-momentum helical (single-q) pairing in the strong-Rashba, equal-DOS limit (Delta_0 << alpha_R k_F << E_F) yields H_c2,par / H_P ~ 1 / (sqrt(2) * T/Tc) (and multi-q stripe states are at least as high)."
     }
   },
   "theorem_4_bkt_bmo_universal_jump": {
@@ -511,132 +542,22 @@
       "4108.2359022276601857329996378176275",
       "4108.2359022276601857329996378176686"
     ],
+    "approximation_order": "leading_order_as_R_to_0_and_TBKT_to_Tc",
     "arb_mp_diff_BMO": "4.00616e-71",
-    "sympy_bmo_formula": "14*r_hbar*z3/pi**4",
+    "is_exact_for_all_R": false,
+    "sympy_bmo_leading_order_formula": "14*r_hbar*z3/pi**4",
+    "sympy_inv_t_minus_1_series": "-196*r_hbar**2*z3**2/pi**8 + 14*r_hbar*z3/pi**4",
+    "sympy_near_tc_relation": "(Tc - T_BKT) * Tc / T_BKT^2 = 14 * zeta(3) * R_sq / (pi^4 * (hbar/e^2))",
     "zeta3_iv": [
       "1.202056903159594285399738161511438",
       "1.20205690315959428539973816151145"
     ]
   },
-  "theorem_5_fisher_discriminability": {
-    "fisher_condition_number_iv": [
-      "6.1671600643499082966298405563049668",
-      "6.1671600643499082966298405563050285"
-    ],
-    "fisher_det_iv": [
-      "1352.6556487170079277839050859948526",
-      "1352.6556487170079277839050859948661"
-    ],
-    "fisher_eig_max_iv": [
-      "91.334790181972003935498102467413678",
-      "91.334790181972003935498102467414592"
-    ],
-    "fisher_eig_min_iv": [
-      "14.809862113024266449492783943957275",
-      "14.809862113024266449492783943957423"
-    ],
-    "fisher_matrix_2x2_iv": [
-      [
-        [
-          "64.960645360037822095630946929297869",
-          "64.960645360037822095630946929298519"
-        ],
-        [
-          "36.368723105027568225245000996415001",
-          "36.368723105027568225245000996415365"
-        ]
-      ],
-      [
-        [
-          "36.368723105027568225245000996415001",
-          "36.368723105027568225245000996415365"
-        ],
-        [
-          "41.18400693495844828935993948207282",
-          "41.184006934958448289359939482073232"
-        ]
-      ]
-    ],
-    "hypothesis_vectors_iv": {
-      "H1a_Eu_1TO_confined": [
-        [
-          "-3.7098027550415423605352195652182229",
-          "-3.7098027550415423605352195652181858"
-        ],
-        [
-          "1.0",
-          "1.0"
-        ],
-        [
-          "-8.4440931228489563525174698596019081",
-          "-8.4440931228489563525174698596018236"
-        ]
-      ],
-      "H1b_2TO_isotropic": [
-        [
-          "-1.0e-55",
-          "1.0e-55"
-        ],
-        [
-          "1.0",
-          "1.0"
-        ],
-        [
-          "-3.7220465614244781762587349298009913",
-          "-3.722046561424478176258734929800954"
-        ]
-      ],
-      "H2_A2u_ISB_assisted": [
-        [
-          "-1.2589498723914301870535280511671438",
-          "-1.2589498723914301870535280511671312"
-        ],
-        [
-          "1.4142135623730950488016887242096839",
-          "1.4142135623730950488016887242096981"
-        ],
-        [
-          "-8.4440931228489563525174698596019081",
-          "-8.4440931228489563525174698596018236"
-        ]
-      ]
-    },
-    "observables": [
-      "O1 = log10(lambda_dxy / lambda_max) at Delta_conf = -100 meV (sigma = 0.50 dex)",
-      "O2 = H_c2,par(0) / H_P clean 2D paramagnetic ratio (sigma = 0.10)",
-      "O3 = d ln Tc / d ln omega_TO at lambda_BCS = 0.2118 (sigma = 1.50)"
-    ],
-    "pairwise_separations": {
-      "H1a_Eu_1TO_confined__vs__H1b_2TO_isotropic": {
-        "chi2_sep_iv": [
-          "64.960645360037822095630946929297869",
-          "64.960645360037822095630946929298519"
-        ],
-        "sigma_sep_iv": [
-          "8.0598167075956399875655484887511836",
-          "8.0598167075956399875655484887512642"
-        ]
-      },
-      "H1a_Eu_1TO_confined__vs__H2_A2u_ISB_assisted": {
-        "chi2_sep_iv": [
-          "41.18400693495844828935993948207282",
-          "41.184006934958448289359939482073232"
-        ],
-        "sigma_sep_iv": [
-          "6.4174766797362379109798626523773332",
-          "6.4174766797362379109798626523773974"
-        ]
-      },
-      "H1b_2TO_isotropic__vs__H2_A2u_ISB_assisted": {
-        "chi2_sep_iv": [
-          "33.407206084941133934500884418540038",
-          "33.407206084941133934500884418540372"
-        ],
-        "sigma_sep_iv": [
-          "5.7798967192278733601579566693872176",
-          "5.7798967192278733601579566693872754"
-        ]
-      }
+  "withdrawn_claims": {
+    "former_theorem_5_and_claim_v": {
+      "reason": "Several observable values (O2, O3), the two-TO scaling exponent p = 1, and the experimental uncertainties sigma = (0.50, 0.10, 1.50) were assigned by hand rather than derived from microscopic physics or experimental error bars; the formerly quoted 5.8-8.1 sigma separations and Fisher matrix are withdrawn.",
+      "revision": "revision-1",
+      "status": "WITHDRAWN"
     }
   }
 }

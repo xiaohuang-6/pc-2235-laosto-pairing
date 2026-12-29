@@ -13,8 +13,11 @@
 //                                    clean vs dirty interband scattering Gamma_12).
 //   5. bkt_vs_bcs_curves.csv       : Exact 2D Nelson-Kosterlitz BKT jump vs BCS mean-field Tc
 //                                    (64-point composite GL Yosida integral + Mattis-Bardeen dirty limit).
-//   6. hc2_rashba_pauli.csv        : Exact Gor'kov-Rashba in-plane paramagnetic upper critical field
-//                                    H_c2,par / H_P vs temperature & Rashba ratio alpha_R k_F / Delta_0.
+//   6. hc2_rashba_pauli.csv        : In-plane upper critical field H_c2,par / H_P for BOTH
+//                                    (a) zero-momentum (q=0) intraband-only pairing (r=0,3,5,20,50)
+//                                    and (b) finite-momentum helical (single-q) pairing in the
+//                                    strong-Rashba, equal-DOS limit (q_tilde=h and optimized q_opt,
+//                                    plus asymptotic benchmark 1/(sqrt(2)*T/Tc)).
 //   7. sim_summary.json            : Machine-precision cross-check scalars & self-tests.
 //
 // Compile: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror laosto_pairing.cpp -o laosto_pairing
@@ -395,63 +398,73 @@ double solve_lifshitz_tc(double mu, double eps0, double Omega0, bool is_3d,
     return std::exp(0.5 * (lo + hi));
 }
 
-// Exact linearized gap equation eigenvalue for a clean 2D Rashba superconductor
-// with in-plane Zeeman field h = mu_B * H, static Rashba splitting r = alpha_R * k_F / Delta_0.
-// Helical projection gives effective longitudinal Zeeman shift h_eff(phi) = h * sin(phi) (for H || x)
-// when r >> h, and full 2x2 spin-triplet-singlet projection factor (1 - cos^2 alpha_phi) for arbitrary r!
-double rashba_hc2_over_hp(double t, double alpha_ratio, const std::vector<double>& gx, const std::vector<double>& gw) {
-    // Wait: at finite t = T/Tc, gap equation:
-    //   ln(1/t) = < (r^2 sin^2 phi) / (r^2 + h^2 - 2 r h cos phi?) > wait!
-    // Exact Gor'kov-Rashba 2D linearized gap equation with H = (H, 0, 0) and g_k = alpha_R k_F (-sin phi, cos phi, 0):
-    //   Angle between H and g_k is theta_H: cos(theta_H) = -sin(phi).
-    //   Eigenenergies: xi +/- |g_k + h|, where h_par = h * cos(theta_H) = -h * sin(phi), h_perp = h * cos(phi).
-    //   Exact singlet pairing susceptibility (Gor'kov-Rashba / Frigeri-Agterberg-Koga-Sigrist 2004, Eq. 5):
-    //     ln(T/Tc) = < (g_hat . h_hat)^2 * [psi(1/2) - Re psi(1/2 + i h / (2 pi T))]
-    //                  + (1 - (g_hat . h_hat)^2) * [psi(1/2) - Re psi(1/2 + i r_eff / (2 pi T))] >_phi
-    //   WAIT: for finite r = alpha_R k_F / Delta_0, exact pairing breaks into:
-    //     - Intraband (same helicity): weight = (g_hat . h_hat)^2  -> shifted by h_par = h * sin(phi) (Wait: g_k || H => spins parallel to H => shifted by +h and -h, pair-breaking!)
-    //     - Interband (opp helicity):  weight = 1 - (g_hat . h_hat)^2 -> shifted by sqrt(r^2 + h^2)!
-    //   Wait: check the limit r -> infinity with H || x:
-    //     g_hat . h_hat = sin(phi) => <sin^2 phi> = 1/2 (gives chi_s = 1/2 chi_N => H_c2 = sqrt(2) H_P!),
-    //     WAIT: in the clean r -> infinity limit, interband pairing is suppressed by 1/r^2, leaving ONLY intraband
-    //     Cooper pairs (k,+) with (-k,+), whose energies shift by +h*sin(phi) and -h*sin(phi) = ZERO net shift of pair
-    //     if g(-k)=-g(k)!! Check: eps_+(k) = xi + |g_k + h|, eps_+(-k) = xi + |-g_k + h|!
-    //     Sum: eps_+(k) + eps_+(-k) = 2*xi + |g_k + h| + |-g_k + h| = 2*xi + 2*|g_k| + O(h^2/r),
-    //     DIFFERENCE: eps_+(k) - eps_+(-k) = |g_k + h| - |-g_k + h| = 2 * h * (g_hat . h_hat) = 2 h sin(phi)!!
-    //   EXACT!! The Cooper pair (k,+), (-k,+) has relative Zeeman energy difference 2 * h * sin(phi)!
-    //   So the EXACT clean 2D Gor'kov-Rashba linearized gap equation (r >> Tc) is:
-    //     ln(1/t) = (1/2pi) int_0^{2pi} dphi [psi(1/2) - Re psi(1/2 + i * h * sin(phi) / (2*pi*t))]
-    //   And check T -> 0 limit: Re psi(1/2 + i*y) -> ln(y) =>
-    //     ln(Delta_0 / (2 * e^gamma * ...)) -> < ln(2 * h * |sin phi| / Delta_0) > = 0
-    //     Wait: < ln|sin phi| > = -ln 2 => ln(h / Delta_0) = 0 => h_c2(0) = Delta_0 = sqrt(2) * H_P * mu_B!!
-    //   **EXACT FACTOR OF sqrt(2) CHECK!**
-    const double d0_over_tc = PI * std::exp(-EULER_GAMMA);
-    // For general r = alpha_R k_F / Delta_0 (interpolating smoothly via exact angle-resolved energy split):
-    //   Delta_E(phi) = (|g(phi) + h| - |-g(phi) + h|) / 2  (intraband pair shift!)
-    // Use exact asymptotic digamma formula for Re[psi(1/2 + i*y) - psi(1/2)] via high-order convergent series!
-    auto re_psi_diff = [&](double y) -> double {
-        // Re[psi(1/2 + i y)] - psi(1/2) = sum_{n=0}^{M-1} y^2 / ((n+0.5) * ((n+0.5)^2 + y^2)) + tail
-        const int M = 256;
-        double s = 0.0;
-        const double y2 = y * y;
-        for (int n = 0; n < M; ++n) {
-            const double a = n + 0.5;
-            s += y2 / (a * (a * a + y2));
-        }
-        // Tail integral from M to inf: int_M^inf y^2 / (x*(x^2+y^2)) dx = 0.5 * ln(1 + y^2 / M^2)
-        s += 0.5 * std::log(1.0 + y2 / (static_cast<double>(M) * M));
-        return s;
-    };
+// Re[psi(1/2 + i*y)] - psi(1/2) accurate to < 1e-13 for all real y.
+double re_psi_diff_exact(double y_in) {
+    const double y = std::abs(y_in);
+    if (y == 0.0) return 0.0;
+    if (y > 12.0) {
+        // Exact Bernoulli asymptotic expansion (verified in SymPy):
+        // Re[psi(1/2 + i*y)] - psi(1/2) = ln(4*y) + gamma_E - 1/(24*y^2) - 7/(960*y^4)
+        //                                 - 31/(8064*y^6) - 127/(30720*y^8) - ...
+        const double inv2 = 1.0 / (y * y);
+        const double inv4 = inv2 * inv2;
+        return std::log(4.0 * y) + EULER_GAMMA
+               - inv2 * (1.0 / 24.0)
+               - inv4 * (7.0 / 960.0)
+               - (inv4 * inv2) * (31.0 / 8064.0)
+               - (inv4 * inv4) * (127.0 / 30720.0);
+    }
+    const int M = 256;
+    double s = 0.0;
+    const double y2 = y * y;
+    for (int n = 0; n < M; ++n) {
+        const double a = n + 0.5;
+        s += y2 / (a * (a * a + y2));
+    }
+    const double M2 = static_cast<double>(M) * M;
+    const double denom = M2 + y2;
+    // Euler-Maclaurin midpoint tail: int_M^inf g(x) dx + (1/24) g'(M), g(x)=y^2/(x*(x^2+y^2))
+    const double gp_M = -y2 * (3.0 * M2 + y2) / (M2 * denom * denom);
+    return s + 0.5 * std::log(1.0 + y2 / M2) + (1.0 / 24.0) * gp_M;
+}
 
+// Smooth split-panel Gauss-Legendre angular average:
+//   (2/pi) int_0^{pi/2} [Re psi(1/2 + i * amp * sin(phi) / (2*pi*t)) - psi(1/2)] dphi
+double avg_re_psi_sin(double amp, double t, const std::vector<double>& gx, const std::vector<double>& gw) {
+    const double A = std::abs(amp) / (2.0 * PI * t);
+    if (A == 0.0) return 0.0;
+    double breaks[5];
+    int nb = 0;
+    breaks[nb++] = 0.0;
+    if (A > 1.0) breaks[nb++] = std::asin(1.0 / A);
+    if (A > 4.0) breaks[nb++] = std::asin(4.0 / A);
+    if (A > 20.0) breaks[nb++] = std::asin(20.0 / A);
+    breaks[nb++] = 0.5 * PI;
+    double total = 0.0;
+    for (int p = 0; p < nb - 1; ++p) {
+        const double mid = 0.5 * (breaks[p] + breaks[p + 1]);
+        const double half = 0.5 * (breaks[p + 1] - breaks[p]);
+        for (size_t i = 0; i < gx.size(); ++i) {
+            const double phi = mid + half * gx[i];
+            total += half * gw[i] * re_psi_diff_exact(A * std::sin(phi));
+        }
+    }
+    return (2.0 / PI) * total;
+}
+
+// Zero-momentum (q = 0) intraband-only linearized gap equation for a clean 2D Rashba superconductor
+// with in-plane Zeeman field h = mu_B * H and Rashba ratio r = alpha_R * k_F / Delta_0.
+// NOTE: This restricts pairing to q = 0 (and at finite r omits interband pair-breaking);
+// H_c2,par(0) / H_P = sqrt(2) at r >> 1 is a q = 0 restriction, NOT the unrestricted clean limit.
+double rashba_hc2_q0_over_hp(double t, double alpha_ratio, const std::vector<double>& gx, const std::vector<double>& gw) {
+    const double d0_over_tc = PI * std::exp(-EULER_GAMMA);
     auto residual = [&](double h_over_d0) -> double {
-        // Average over phi in [0, pi/2] by 4-fold symmetry
         double avg = 0.0;
+        const double h = h_over_d0 * d0_over_tc;
+        const double r = alpha_ratio * d0_over_tc;
         for (size_t i = 0; i < gx.size(); ++i) {
             const double phi = 0.25 * PI * (gx[i] + 1.0);
             const double w = 0.5 * gw[i];
-            const double h = h_over_d0 * d0_over_tc; // in units of k_B T_c
-            const double r = alpha_ratio * d0_over_tc;
-            // Exact pair energy difference in units of k_B T_c
             double shift = 0.0;
             if (r == 0.0) {
                 shift = h;
@@ -462,11 +475,9 @@ double rashba_hc2_over_hp(double t, double alpha_ratio, const std::vector<double
                 const double em = std::hypot(-gx_v + h, -gy_v);
                 shift = 0.5 * (ep - em);
             }
-            // Note: exact limit at r=0: shift = h, gives Clogston/Sarma 1st-order vs 2nd-order supercooling field!
-            // Here we solve the exact 2nd-order linearized gap equation H_sc(T) (and also report Clogston H_P=1/sqrt(2)).
-            avg += w * re_psi_diff(shift / (2.0 * PI * t));
+            avg += w * re_psi_diff_exact(shift / (2.0 * PI * t));
         }
-        return avg + std::log(t); // equals 0 at H_c2(T)
+        return avg + std::log(t);
     };
 
     double lo = 0.0, hi = 4.0;
@@ -476,8 +487,77 @@ double rashba_hc2_over_hp(double t, double alpha_ratio, const std::vector<double
         if (residual(mid) < 0.0) lo = mid;
         else hi = mid;
     }
-    // Convert h / Delta_0 to H / H_P = sqrt(2) * (h / Delta_0)
     return std::sqrt(2.0) * 0.5 * (lo + hi);
+}
+
+// Finite-momentum helical (single-q, q = (0, q_y) perp H) linearized gap equation in the
+// strong-Rashba (Delta_0 << alpha_R k_F << E_F), equal-DOS (nu_+ = nu_- = nu/2) clean 2D limit:
+//   ln(1/t) = 0.5 * sum_{lam=+/-1} <Re psi(1/2 + i*(q_tilde - lam*h)*sin(phi)/(2*pi*t)) - psi(1/2)>_phi
+// where q_tilde = hbar * v_F * q_y / 2.
+// Solves both q_tilde = h (analytic cancellation on one helicity pocket) and optimal q_tilde in [0, h].
+void rashba_hc2_helical_equal_dos(double t, double& h_qh_over_hp, double& h_qopt_over_hp, double& qopt_over_h,
+                                  const std::vector<double>& gx, const std::vector<double>& gw) {
+    if (t >= 0.9999) {
+        h_qh_over_hp = 0.0;
+        h_qopt_over_hp = 0.0;
+        qopt_over_h = 0.0;
+        return;
+    }
+    const double d0_over_tc = PI * std::exp(-EULER_GAMMA);
+    const double log_t = std::log(t);
+    auto g_hel = [&](double h_d0, double q_d0) -> double {
+        return 0.5 * (avg_re_psi_sin((q_d0 - h_d0) * d0_over_tc, t, gx, gw)
+                      + avg_re_psi_sin((q_d0 + h_d0) * d0_over_tc, t, gx, gw)) + log_t;
+    };
+
+    // 1. Exact solution at q_tilde = h
+    double lo = 0.0, hi = std::max(4.0, 2.0 / t);
+    for (int it = 0; it < 65; ++it) {
+        const double mid = 0.5 * (lo + hi);
+        if (g_hel(mid, mid) < 0.0) lo = mid;
+        else hi = mid;
+    }
+    const double h_qh = 0.5 * (lo + hi);
+    h_qh_over_hp = std::sqrt(2.0) * h_qh;
+
+    // 2. Optimize pair momentum q_tilde in [0, h] (minimize g_hel over q_tilde)
+    auto min_g_over_q = [&](double h_d0, double& best_q_out) -> double {
+        const int NSCAN = 80;
+        double best_v = g_hel(h_d0, h_d0);
+        double best_q = h_d0;
+        for (int k = 0; k < NSCAN; ++k) {
+            const double q = h_d0 * (static_cast<double>(k) / NSCAN);
+            const double v = g_hel(h_d0, q);
+            if (v < best_v) {
+                best_v = v;
+                best_q = q;
+            }
+        }
+        const double step = h_d0 / NSCAN;
+        double ql = std::max(0.0, best_q - step);
+        double qh = std::min(h_d0, best_q + step);
+        const double gr = 0.6180339887498949;
+        for (int it = 0; it < 40; ++it) {
+            const double x1 = qh - gr * (qh - ql);
+            const double x2 = ql + gr * (qh - ql);
+            if (g_hel(h_d0, x1) < g_hel(h_d0, x2)) qh = x2;
+            else ql = x1;
+        }
+        best_q_out = 0.5 * (ql + qh);
+        return g_hel(h_d0, best_q_out);
+    };
+
+    double lo_o = h_qh, hi_o = std::max(h_qh * 1.5, 2.5 / t);
+    double dummy_q = 0.0;
+    for (int it = 0; it < 50; ++it) {
+        const double mid = 0.5 * (lo_o + hi_o);
+        if (min_g_over_q(mid, dummy_q) < 0.0) lo_o = mid;
+        else hi_o = mid;
+    }
+    const double h_opt = 0.5 * (lo_o + hi_o);
+    min_g_over_q(h_opt, dummy_q);
+    h_qopt_over_hp = std::sqrt(2.0) * h_opt;
+    qopt_over_h = (h_opt > 0.0) ? (dummy_q / h_opt) : 0.0;
 }
 
 } // namespace
@@ -646,13 +726,15 @@ int main(int argc, char** argv) {
     }
 
     // ------------------------------------------------------------------
-    // 5. bkt_vs_bcs_curves.csv : Exact Nelson-Kosterlitz jump (dirty Mattis-Bardeen & clean 2D)
+    // 5. bkt_vs_bcs_curves.csv : Nelson-Kosterlitz jump (dirty Mattis-Bardeen, near-Tc quadratic,
+    //                            leading-order BMO, and clean 2D limit)
     // ------------------------------------------------------------------
-    double bkt_ratio_1k = 0.0, bkt_slope_lowR = 0.0;
+    double bkt_ratio_1k = 0.0, bkt_quad_1k = 0.0, bkt_bmo_1k = 0.0;
+    double bkt_slope_1ohm = 0.0, bkt_slope_lowR = 0.0;
     {
         std::ofstream os(outdir / "bkt_vs_bcs_curves.csv");
         os << std::setprecision(12) << std::scientific;
-        os << "R_sq_ohm,TBKT_over_Tc_dirty,BMO_approx,n2D_1e13_cm2,TBKT_over_Tc_clean_0p35K\n";
+        os << "R_sq_ohm,TBKT_over_Tc_dirty,TBKT_over_Tc_quad_nearTc,BMO_leading_order,n2D_1e13_cm2,TBKT_over_Tc_clean_0p35K\n";
         const double hbar_e2 = (H_SI / (2.0 * PI)) / (E_C * E_C); // 4108.236 ohm
         const double bmo_c = 14.0 * ZETA3 / (PI * PI * PI * PI);
         const double d0_tc = PI * std::exp(-EULER_GAMMA);
@@ -676,8 +758,17 @@ int main(int argc, char** argv) {
                 else hi = mid;
             }
             const double t_dirty = 0.5 * (lo + hi);
-            const double bmo = 1.0 / (1.0 + bmo_c * r);
-            if (std::abs(R_sq - 1000.0) < 1e-6) bkt_ratio_1k = t_dirty;
+            // Near-Tc GL + linear-tanh quadratic: (1 - t) / t^2 = bmo_c * r
+            const double cr = bmo_c * r;
+            const double t_quad = (-1.0 + std::sqrt(1.0 + 4.0 * cr)) / (2.0 * cr);
+            // Leading-order BMO relation: (1 - t) / t = bmo_c * r + O(r^2)
+            const double bmo = 1.0 / (1.0 + cr);
+            if (std::abs(R_sq - 1.0) < 1e-6) bkt_slope_1ohm = ((1.0 - t_dirty) / (t_dirty * t_dirty)) / r;
+            if (std::abs(R_sq - 1000.0) < 1e-6) {
+                bkt_ratio_1k = t_dirty;
+                bkt_quad_1k = t_quad;
+                bkt_bmo_1k = bmo;
+            }
             if (std::abs(R_sq - 200.0) < 1e-6) bkt_slope_lowR = (1.0 / t_dirty - 1.0) / r;
 
             // Clean 2D limit scan along same grid index: n2D from 0.02 to 2.0e13 cm^-2
@@ -697,27 +788,36 @@ int main(int argc, char** argv) {
                 else chi = mid;
             }
             const double t_clean = 0.5 * (clo + chi);
-            os << R_sq << "," << t_dirty << "," << bmo << "," << n2d_1e13 << "," << t_clean << "\n";
+            os << R_sq << "," << t_dirty << "," << t_quad << "," << bmo << "," << n2d_1e13 << "," << t_clean << "\n";
         }
     }
 
     // ------------------------------------------------------------------
-    // 6. hc2_rashba_pauli.csv : Gor'kov-Rashba in-plane H_c2,par / H_P
+    // 6. hc2_rashba_pauli.csv : q=0 intraband-only AND finite-q helical (strong-Rashba, equal-DOS)
     // ------------------------------------------------------------------
-    double hc2_r0_t0p05 = 0.0, hc2_r50_t0p05 = 0.0;
+    double hc2_q0_r0_t0p05 = 0.0, hc2_q0_r50_t0p05 = 0.0;
+    double hel_qh_020 = 0.0, hel_qh_010 = 0.0, hel_qh_005 = 0.0;
+    double hel_qo_020 = 0.0, hel_qo_010 = 0.0, hel_qo_005 = 0.0;
     {
         std::ofstream os(outdir / "hc2_rashba_pauli.csv");
         os << std::setprecision(12) << std::scientific;
-        os << "T_over_Tc,Hc2_over_HP_r0,Hc2_over_HP_r3,Hc2_over_HP_r5,Hc2_over_HP_r20,Hc2_over_HP_r50\n";
+        os << "T_over_Tc,Hc2_over_HP_q0_r0,Hc2_over_HP_q0_r3,Hc2_over_HP_q0_r5,Hc2_over_HP_q0_r20,Hc2_over_HP_q0_r50,"
+              "Hc2_over_HP_helical_qh,Hc2_over_HP_helical_qopt,helical_qopt_over_h,helical_asymp_inv_sqrt2_t\n";
         for (int i = 1; i <= 19; ++i) {
             const double t = 0.05 * i;
-            const double h0 = rashba_hc2_over_hp(t, 0.0, gx32, gw32);
-            const double h3 = rashba_hc2_over_hp(t, 3.0, gx32, gw32);
-            const double h5 = rashba_hc2_over_hp(t, 5.0, gx32, gw32);
-            const double h20 = rashba_hc2_over_hp(t, 20.0, gx32, gw32);
-            const double h50 = rashba_hc2_over_hp(t, 50.0, gx32, gw32);
-            if (i == 1) { hc2_r0_t0p05 = h0; hc2_r50_t0p05 = h50; }
-            os << t << "," << h0 << "," << h3 << "," << h5 << "," << h20 << "," << h50 << "\n";
+            const double h0 = rashba_hc2_q0_over_hp(t, 0.0, gx32, gw32);
+            const double h3 = rashba_hc2_q0_over_hp(t, 3.0, gx32, gw32);
+            const double h5 = rashba_hc2_q0_over_hp(t, 5.0, gx32, gw32);
+            const double h20 = rashba_hc2_q0_over_hp(t, 20.0, gx32, gw32);
+            const double h50 = rashba_hc2_q0_over_hp(t, 50.0, gx32, gw32);
+            double h_qh = 0.0, h_qo = 0.0, qo_h = 0.0;
+            rashba_hc2_helical_equal_dos(t, h_qh, h_qo, qo_h, gx32, gw32);
+            const double h_asymp = 1.0 / (std::sqrt(2.0) * t);
+            if (i == 1) { hc2_q0_r0_t0p05 = h0; hc2_q0_r50_t0p05 = h50; hel_qh_005 = h_qh; hel_qo_005 = h_qo; }
+            if (i == 2) { hel_qh_010 = h_qh; hel_qo_010 = h_qo; }
+            if (i == 4) { hel_qh_020 = h_qh; hel_qo_020 = h_qo; }
+            os << t << "," << h0 << "," << h3 << "," << h5 << "," << h20 << "," << h50 << ","
+               << h_qh << "," << h_qo << "," << qo_h << "," << h_asymp << "\n";
         }
     }
 
@@ -728,7 +828,7 @@ int main(int argc, char** argv) {
         std::ofstream os(outdir / "sim_summary.json");
         os << std::setprecision(12) << std::scientific;
         os << "{\n"
-           << "  \"schema\": \"pc2235-cpp17-sim/1\",\n"
+           << "  \"schema\": \"pc2235-cpp17-sim/2\",\n"
            << "  \"max_rel_err_bulk_6x6_vs_eq42_small_k\": " << max_eq42_err << ",\n"
            << "  \"Eu_lambda_suppression_at_dm100meV\": " << eu_sup_m100 << ",\n"
            << "  \"A2u_over_Eu_ratio_at_dm100meV\": " << a2u_over_eu_m100 << ",\n"
@@ -740,14 +840,24 @@ int main(int argc, char** argv) {
            << "  \"lifshitz_Tc_ratio_2D_spm_dirty\": " << tc_dip_2d_spm << ",\n"
            << "  \"lifshitz_Tc_ratio_2D_spp_clean\": " << tc_rise_2d_spp << ",\n"
            << "  \"BKT_TBKT_over_Tc_at_1kOhm\": " << bkt_ratio_1k << ",\n"
+           << "  \"BKT_TBKT_over_Tc_quad_nearTc_at_1kOhm\": " << bkt_quad_1k << ",\n"
+           << "  \"BKT_BMO_leading_order_at_1kOhm\": " << bkt_bmo_1k << ",\n"
+           << "  \"BKT_nearTc_slope_at_1Ohm\": " << bkt_slope_1ohm << ",\n"
            << "  \"BKT_BMO_slope_at_200Ohm\": " << bkt_slope_lowR << ",\n"
-           << "  \"Hc2_over_HP_r0_at_T0p05\": " << hc2_r0_t0p05 << ",\n"
-           << "  \"Hc2_over_HP_r50_at_T0p05\": " << hc2_r50_t0p05 << "\n"
+           << "  \"Hc2_q0_over_HP_r0_at_T0p05\": " << hc2_q0_r0_t0p05 << ",\n"
+           << "  \"Hc2_q0_over_HP_r50_at_T0p05\": " << hc2_q0_r50_t0p05 << ",\n"
+           << "  \"Hc2_helical_qh_over_HP_at_T0p20\": " << hel_qh_020 << ",\n"
+           << "  \"Hc2_helical_qh_over_HP_at_T0p10\": " << hel_qh_010 << ",\n"
+           << "  \"Hc2_helical_qh_over_HP_at_T0p05\": " << hel_qh_005 << ",\n"
+           << "  \"Hc2_helical_qopt_over_HP_at_T0p20\": " << hel_qo_020 << ",\n"
+           << "  \"Hc2_helical_qopt_over_HP_at_T0p10\": " << hel_qo_010 << ",\n"
+           << "  \"Hc2_helical_qopt_over_HP_at_T0p05\": " << hel_qo_005 << "\n"
            << "}\n";
     }
     std::cout << "CPP17_SIM_OK max_eq42_err=" << max_eq42_err
               << " eu_sup_m100=" << eu_sup_m100
               << " bkt_1k=" << bkt_ratio_1k
-              << " hc2_r50=" << hc2_r50_t0p05 << "\n";
+              << " hc2_q0_r50=" << hc2_q0_r50_t0p05
+              << " hel_qopt_005=" << hel_qo_005 << "\n";
     return 0;
 }
